@@ -759,13 +759,18 @@ pub fn exhausted_families(
 }
 
 /// Оценка кандидата: сумма остатков по нужным семействам, если по каждому
-/// осталось не меньше `MIN_CANDIDATE_PCT`; иначе `None`.
+/// осталось не меньше `MIN_CANDIDATE_PCT` и среди отслеживаемых семейств `watch`
+/// нет уже исчерпанных (`<= EXHAUSTED_PCT`, чтобы не было пинг-понга); иначе `None`.
 pub fn candidate_score(
     quota: &AccountQuota,
     needed: &[ModelFamily],
+    watch: &[ModelFamily],
     now: DateTime<Utc>,
 ) -> Option<u32> {
     if quota.is_forbidden || needed.is_empty() {
+        return None;
+    }
+    if !exhausted_families(quota, watch, now).is_empty() {
         return None;
     }
     let rem = family_remaining(quota, now);
@@ -951,8 +956,29 @@ mod tests {
         let now = Utc::now();
         let good = quota_with((0.5, 0.8), (0.05, 0.05));
         let bad = quota_with((0.05, 0.8), (1.0, 1.0));
-        assert_eq!(candidate_score(&good, &[ModelFamily::Gemini], now), Some(50));
-        assert_eq!(candidate_score(&bad, &[ModelFamily::Gemini], now), None);
-        assert_eq!(candidate_score(&good, &[ModelFamily::ClaudeGpt], now), None);
+        assert_eq!(candidate_score(&good, &[ModelFamily::Gemini], &[], now), Some(50));
+        assert_eq!(candidate_score(&bad, &[ModelFamily::Gemini], &[], now), None);
+        assert_eq!(candidate_score(&good, &[ModelFamily::ClaudeGpt], &[], now), None);
+    }
+
+    #[test]
+    fn candidate_rejects_ping_pong_when_other_watched_family_exhausted() {
+        let now = Utc::now();
+        // Кандидат с Gemini 95%, но Claude 0%
+        let split = quota_with((0.95, 0.95), (0.0, 1.0));
+        assert_eq!(candidate_score(&split, &[ModelFamily::Gemini], &[], now), None);
+        assert_eq!(
+            candidate_score(&split, &[ModelFamily::Gemini], &[ModelFamily::Gemini], now),
+            Some(95)
+        );
+
+        // Ограниченная подписка только с Gemini 90% (без Claude) не блокируется при watch = all
+        let mut gem_only = quota_with((0.90, 0.95), (1.0, 1.0));
+        gem_only.quota_groups.truncate(1);
+        gem_only.models.retain(|k, _| k.to_ascii_lowercase().contains("gemini"));
+        assert_eq!(
+            candidate_score(&gem_only, &[ModelFamily::Gemini], &[], now),
+            Some(90)
+        );
     }
 }

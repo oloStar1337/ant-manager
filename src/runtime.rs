@@ -324,6 +324,7 @@ impl ClientTarget {
 pub struct RunningAppsStatus {
     pub classic_running: bool,
     pub ide_running: bool,
+    pub agy_running: bool,
     pub classic_proxy: Option<String>,
     pub ide_proxy: Option<String>,
 }
@@ -494,6 +495,9 @@ pub fn detect_running_apps() -> RunningAppsStatus {
                 status.ide_proxy = detected_proxy;
             }
         }
+        if is_target_process(&name, &exe, ClientTarget::Agy) {
+            status.agy_running = true;
+        }
     }
     status
 }
@@ -623,21 +627,29 @@ pub fn detect_active_accounts(accounts: &[AccountRecord]) -> ActiveAccountMap {
     let win_rt = win_cred.as_ref().map(|c| c.refresh_token.as_str());
     let win_email = win_cred.as_ref().and_then(|c| c.email.as_deref());
 
-    // App (Classic)
-    let (classic_rt, classic_email) = read_state_vscdb_identity(&state_vscdb_path(ClientTarget::Classic));
-    map.app_account_id = match_account_id(
-        accounts,
-        win_rt.or(classic_rt.as_deref()),
-        win_email.or(classic_email.as_deref()),
-    );
+    let classic_installed = !find_windows_client_executables(ClientTarget::Classic).is_empty();
+    let ide_installed = !find_windows_client_executables(ClientTarget::Ide).is_empty();
 
-    // IDE
-    let (ide_rt, ide_email) = read_state_vscdb_identity(&state_vscdb_path(ClientTarget::Ide));
-    map.ide_account_id = match_account_id(
-        accounts,
-        ide_rt.as_deref().or(win_rt),
-        ide_email.as_deref().or(win_email),
-    );
+    // App (Classic)
+    let classic_vscdb = state_vscdb_path(ClientTarget::Classic);
+    if classic_installed || classic_vscdb.is_file() {
+        let (classic_rt, classic_email) = read_state_vscdb_identity(&classic_vscdb);
+        map.app_account_id = match_account_id(
+            accounts,
+            win_rt.or(classic_rt.as_deref()),
+            win_email.or(classic_email.as_deref()),
+        );
+    }
+
+    // IDE — только если реально установлен (не цепляем общий WinCred или старую БД от Classic)
+    if ide_installed {
+        let (ide_rt, ide_email) = read_state_vscdb_identity(&state_vscdb_path(ClientTarget::Ide));
+        map.ide_account_id = match_account_id(
+            accounts,
+            ide_rt.as_deref().or(win_rt),
+            ide_email.as_deref().or(win_email),
+        );
+    }
 
     // CLI (agy)
     if let Ok(cli_raw) = fs::read_to_string(agy_cli_token_path()) {

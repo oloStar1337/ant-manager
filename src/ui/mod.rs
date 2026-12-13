@@ -1190,16 +1190,29 @@ impl AntManagerApp {
                 self.active_map.ide_account_id.clone(),
                 self.running_apps.ide_running,
             ),
-            (ClientTarget::Agy, self.active_map.agy_account_id.clone(), false),
+            (
+                ClientTarget::Agy,
+                self.active_map.agy_account_id.clone(),
+                self.running_apps.agy_running,
+            ),
         ];
 
         for (target, active_id, running) in targets {
+            // Переключаем только реально запущенные сейчас клиенты, чтобы не
+            // перезаписывать общий Windows Credential Manager вхолостую.
+            if !running {
+                continue;
+            }
             let Some(active_id) = active_id else {
                 continue;
             };
+            let cooldown_key = match target {
+                ClientTarget::Classic | ClientTarget::Ide => "desktop",
+                ClientTarget::Agy => "agy",
+            };
             if self
                 .auto_switch_cooldown
-                .get(target.label())
+                .get(cooldown_key)
                 .is_some_and(|t| t.elapsed() < AUTO_SWITCH_COOLDOWN)
             {
                 continue;
@@ -1241,7 +1254,14 @@ impl AntManagerApp {
                 .filter(|a| a.id != active_id)
                 .filter(|a| !self.config.auto_switch_excluded.contains(&a.id))
                 .filter_map(|a| {
-                    let score = candidate_score(a.quota.as_ref()?, &exhausted, now)?;
+                    let cq = a.quota.as_ref()?;
+                    let cq_fresh = cq
+                        .updated_at
+                        .is_some_and(|t| now.timestamp() - t <= AUTO_QUOTA_MAX_AGE_SECS);
+                    if !cq_fresh {
+                        return None;
+                    }
+                    let score = candidate_score(cq, &exhausted, &watch, now)?;
                     Some((score, a))
                 })
                 .max_by_key(|(score, _)| *score)
@@ -1250,7 +1270,7 @@ impl AntManagerApp {
             match best {
                 Some(candidate) => {
                     self.auto_switch_cooldown
-                        .insert(target.label(), Instant::now());
+                        .insert(cooldown_key, Instant::now());
                     self.auto_switch_notified.remove(&key);
                     self.auto_switch_history.insert(
                         0,
@@ -1272,22 +1292,28 @@ impl AntManagerApp {
                         ),
                         false,
                     );
-                    // App/IDE перезапускаем, только если они были запущены
-                    let relaunch = running && target != ClientTarget::Agy;
+                    let relaunch = target != ClientTarget::Agy;
                     self.spawn_switch_account_ex(ctx, candidate, target, relaunch);
                     return; // по одному переключению за раз
                 }
                 None => {
                     if self.auto_switch_notified.insert(key) {
-                        self.show_toast(
+                        let msg = if watch.is_empty() {
+                            format!(
+                                "Лимит {families} у {from_email} исчерпан, но у других \
+                                 аккаунтов тоже есть исчерпанные модели (от {MIN_CANDIDATE_PCT}% \
+                                 на всех нет) — если нужно следить только за одной моделью, \
+                                 выберите Gemini или Claude в Настройках"
+                            )
+                        } else {
                             format!(
                                 "Лимит {families} у {from_email} исчерпан, но среди отмеченных \
                                  для автосмены нет аккаунта с запасом от {MIN_CANDIDATE_PCT}% — \
                                  {} не переключён",
                                 target.label()
-                            ),
-                            true,
-                        );
+                            )
+                        };
+                        self.show_toast(msg, true);
                     }
                 }
             }

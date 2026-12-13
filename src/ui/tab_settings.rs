@@ -212,9 +212,9 @@ impl AntManagerApp {
                             );
                             ui.add_space(4.0);
                             for (key, label) in [
-                                ("all", "Все модели"),
                                 ("gemini", "Gemini"),
                                 ("claude", "Claude и GPT"),
+                                ("all", "Все модели"),
                             ] {
                                 let selected = self.config.auto_switch_watch == key;
                                 if render_choice_chip(ui, label, selected, pal).clicked()

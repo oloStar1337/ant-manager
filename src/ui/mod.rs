@@ -1705,9 +1705,35 @@ impl eframe::App for AntManagerApp {
                 if let Some(toast) = self.toast.clone() {
                     let toast_width = ui.available_width().min(MAX_CONTENT_WIDTH);
                     let (bg, fg, bd) = if toast.is_error {
-                        (pal.danger_bg, pal.danger_fg, pal.danger_border)
+                        (
+                            pal.mix(
+                                Color32::from_rgba_unmultiplied(48, 16, 22, 238),
+                                Color32::from_rgba_unmultiplied(254, 240, 242, 246),
+                            ),
+                            pal.mix(
+                                Color32::from_rgb(255, 214, 218),
+                                Color32::from_rgb(142, 20, 34),
+                            ),
+                            pal.mix(
+                                Color32::from_rgba_unmultiplied(255, 118, 130, 150),
+                                Color32::from_rgba_unmultiplied(216, 56, 72, 140),
+                            ),
+                        )
                     } else {
-                        (pal.success_bg, pal.success_fg, pal.success_border)
+                        (
+                            pal.mix(
+                                Color32::from_rgba_unmultiplied(12, 36, 30, 238),
+                                Color32::from_rgba_unmultiplied(236, 252, 245, 246),
+                            ),
+                            pal.mix(
+                                Color32::from_rgb(218, 255, 238),
+                                Color32::from_rgb(14, 96, 62),
+                            ),
+                            pal.mix(
+                                Color32::from_rgba_unmultiplied(74, 224, 166, 140),
+                                Color32::from_rgba_unmultiplied(22, 168, 108, 140),
+                            ),
+                        )
                     };
                     egui::Frame::new()
                         .fill(bg)

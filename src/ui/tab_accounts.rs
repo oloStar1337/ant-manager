@@ -143,11 +143,22 @@ impl AntManagerApp {
         }
 
         let accounts_snapshot = self.accounts.clone();
+        let watch_mode = self.config.auto_switch_watch.as_str();
+        let now_utc = chrono::Utc::now();
         let recommended_acc: Option<(AccountRecord, u8)> = if accounts_snapshot.len() > 1 {
             let mut best: Option<(AccountRecord, u8)> = None;
             for acc in &accounts_snapshot {
                 if let Some(q) = &acc.quota {
-                    if let Some(score) = account_overall_quota(q) {
+                    let score = match watch_mode {
+                        "gemini" => family_remaining(q, now_utc)
+                            .get(&ModelFamily::Gemini)
+                            .copied(),
+                        "claude" => family_remaining(q, now_utc)
+                            .get(&ModelFamily::ClaudeGpt)
+                            .copied(),
+                        _ => account_overall_quota(q),
+                    };
+                    if let Some(score) = score {
                         if score > 0 && best.as_ref().map(|b| score > b.1).unwrap_or(true) {
                             best = Some((acc.clone(), score));
                         }
@@ -162,7 +173,6 @@ impl AntManagerApp {
         if let Some((best_acc, best_score)) = &recommended_acc {
             if *best_score >= 25 {
                 let mut low_target: Option<(ClientTarget, String, String, String, u8)> = None;
-                let watch_mode = self.config.auto_switch_watch.as_str();
                 for (target, maybe_id) in [
                     (ClientTarget::Classic, self.active_map.app_account_id.as_deref()),
                     (ClientTarget::Ide, self.active_map.ide_account_id.as_deref()),
@@ -216,45 +226,111 @@ impl AntManagerApp {
                             .filter(|s| !s.is_empty())
                             .unwrap_or(&best_acc.email);
                         let banner_w = ui.available_width().min(MAX_CONTENT_WIDTH);
+                        let inner_w = (banner_w - 32.0).max(240.0);
+                        let bg = pal.mix(
+                            Color32::from_rgba_unmultiplied(38, 28, 14, 238),
+                            Color32::from_rgba_unmultiplied(255, 248, 232, 246),
+                        );
+                        let bd = pal.mix(
+                            Color32::from_rgba_unmultiplied(255, 200, 74, 155),
+                            Color32::from_rgba_unmultiplied(212, 134, 18, 155),
+                        );
+                        let text_main = pal.mix(
+                            Color32::from_rgb(255, 244, 214),
+                            Color32::from_rgb(92, 50, 4),
+                        );
+                        let text_accent = pal.mix(
+                            pal.warn_fg,
+                            Color32::from_rgb(168, 86, 0),
+                        );
+
                         egui::Frame::new()
-                            .fill(pal.warn_bg)
-                            .stroke(Stroke::new(1.0_f32, pal.warn_border))
+                            .fill(bg)
+                            .shadow(pal.card_shadow)
+                            .stroke(Stroke::new(1.0_f32, bd))
                             .corner_radius(CornerRadius::same(14))
-                            .inner_margin(Margin::symmetric(14, 9))
+                            .inner_margin(Margin::symmetric(16, 10))
                             .show(ui, |ui| {
-                                ui.set_width((banner_w - 28.0).max(240.0));
-                                ui.horizontal_wrapped(|ui| {
-                                    ui.label(semibold_text(
-                                        format!(
-                                            "У активного аккаунта {active_email} мало квоты {low_family} ({min_pct}%)"
-                                        ),
-                                        13.0,
-                                        pal.warn_fg,
-                                    ));
-                                    ui.with_layout(
-                                        egui::Layout::right_to_left(egui::Align::Center),
-                                        |ui| {
-                                            if ghost_button(ui, "×", true, pal).clicked() {
-                                                self.low_quota_dismissed = Some(dismiss_key);
-                                            }
-                                            let busy = self.busy_account_id.is_some();
-                                            if primary_button(
-                                                ui,
-                                                &format!("Переключить на {best_name}"),
-                                                !busy,
-                                                pal,
-                                            )
-                                            .clicked()
-                                            {
-                                                self.spawn_switch_account(
-                                                    ctx,
-                                                    best_acc.clone(),
-                                                    target,
-                                                );
-                                            }
-                                        },
-                                    );
-                                });
+                                ui.set_width(inner_w);
+                                let mut job = egui::text::LayoutJob::default();
+                                job.append(
+                                    &format!("У активного аккаунта {active_email} мало квоты "),
+                                    0.0,
+                                    egui::TextFormat {
+                                        font_id: semibold_font(13.0),
+                                        color: text_main,
+                                        ..Default::default()
+                                    },
+                                );
+                                job.append(
+                                    &format!("{low_family} ({min_pct}%)"),
+                                    0.0,
+                                    egui::TextFormat {
+                                        font_id: semibold_font(13.2),
+                                        color: text_accent,
+                                        ..Default::default()
+                                    },
+                                );
+
+                                let btn_label = format!("Переключить на {best_name}");
+                                let btn_galley = ui.painter().layout_no_wrap(
+                                    btn_label.clone(),
+                                    semibold_font(12.4),
+                                    pal.accent_text,
+                                );
+                                let right_w = (btn_galley.size().x + 28.0).max(96.0) + 34.0;
+                                let busy = self.busy_account_id.is_some();
+
+                                if inner_w >= right_w + 220.0 {
+                                    let text_w = (inner_w - right_w - 14.0).max(160.0);
+                                    ui.horizontal(|ui| {
+                                        ui.allocate_ui_with_layout(
+                                            Vec2::new(text_w, 0.0),
+                                            egui::Layout::top_down(egui::Align::LEFT),
+                                            |ui| {
+                                                ui.set_width(text_w);
+                                                ui.add(egui::Label::new(job).wrap());
+                                            },
+                                        );
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| {
+                                                if ghost_button(ui, "×", true, pal).clicked() {
+                                                    self.low_quota_dismissed = Some(dismiss_key);
+                                                }
+                                                if primary_button(ui, &btn_label, !busy, pal)
+                                                    .clicked()
+                                                {
+                                                    self.spawn_switch_account(
+                                                        ctx,
+                                                        best_acc.clone(),
+                                                        target,
+                                                    );
+                                                }
+                                            },
+                                        );
+                                    });
+                                } else {
+                                    ui.add(egui::Label::new(job).wrap());
+                                    ui.add_space(6.0);
+                                    ui.horizontal(|ui| {
+                                        if primary_button(ui, &btn_label, !busy, pal).clicked() {
+                                            self.spawn_switch_account(
+                                                ctx,
+                                                best_acc.clone(),
+                                                target,
+                                            );
+                                        }
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| {
+                                                if ghost_button(ui, "×", true, pal).clicked() {
+                                                    self.low_quota_dismissed = Some(dismiss_key);
+                                                }
+                                            },
+                                        );
+                                    });
+                                }
                             });
                         ui.add_space(12.0);
                     }

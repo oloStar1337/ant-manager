@@ -47,7 +47,7 @@ impl Default for AppConfig {
             antigravity_ide_args: String::new(),
             patcher_overrides: HashMap::new(),
             auto_switch_enabled: false,
-            auto_switch_watch: "all".to_string(),
+            auto_switch_watch: "gemini".to_string(),
             auto_switch_excluded: Vec::new(),
             patch_watch_enabled: true,
             patch_auto_repatch: false,

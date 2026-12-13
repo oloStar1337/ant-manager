@@ -1,0 +1,6 @@
+/target/
+/release/
+/dist/
+*.old.exe
+*.log
+.DS_Store

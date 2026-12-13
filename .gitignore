@@ -4,3 +4,22 @@
 *.old.exe
 *.log
 .DS_Store
+
+# Local secrets & databases
+.env
+.env.*
+*.db
+*.sqlite
+*.sqlite3
+*.bak
+*.agybak
+*.vscodebak
+
+# AI agents & IDE local configs
+.claude/
+.gemini/
+.cursor/
+.ai/
+.vscode/
+.idea/
+settings.local.json

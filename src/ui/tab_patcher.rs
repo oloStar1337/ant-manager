@@ -2,19 +2,51 @@
 
 use super::*;
 
+fn patch_status_label(status: PatchStatus, lang: Lang) -> &'static str {
+    match (lang, status) {
+        (Lang::Ru, _) => status.label(),
+        (Lang::En, PatchStatus::Patched) => "Patched",
+        (Lang::En, PatchStatus::Unpatched) => "Not patched",
+        (Lang::En, PatchStatus::NotFound) => "Not found",
+        (Lang::En, PatchStatus::Unknown) => "Unknown",
+    }
+}
+
+fn patch_target_title(id: PatchTargetId, lang: Lang) -> &'static str {
+    match (lang, id) {
+        (Lang::En, PatchTargetId::Vscode) => "VS Code Extension",
+        _ => id.title(),
+    }
+}
+
+fn patch_target_desc(id: PatchTargetId, lang: Lang) -> &'static str {
+    match (lang, id) {
+        (Lang::Ru, _) => id.description(),
+        (Lang::En, PatchTargetId::Ide) => "Patches main.js (isGoogleInternal -> true) and clears compile cache",
+        (Lang::En, PatchTargetId::Manager) => "Patches language_server binary (hasValidAuth=true)",
+        (Lang::En, PatchTargetId::Agy) => "Patches agy binary (disables region/access lock)",
+        (Lang::En, PatchTargetId::Vscode) => {
+            "Patches extension.js (google.google-antigravity) and ~/.gemini/bin"
+        }
+    }
+}
+
 impl AntManagerApp {
     pub(super) fn render_patcher_tab(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, pal: &ThemePalette) {
+        let lang = self.lang();
         // Автосканирование при первом показе вкладки
         if self.patch_scan.is_none() && !self.patch_scanning {
             self.spawn_scan_patcher(ctx);
         }
 
-        ui.label(semibold_text("Патчер", 24.0, pal.text));
+        ui.label(semibold_text(tr(lang, "Патчер", "Patcher"), 24.0, pal.text));
         ui.add_space(2.0);
         ui.label(
-            RichText::new(
+            RichText::new(tr(
+                lang,
                 "Снятие региональных ограничений Antigravity: IDE, Antigravity 2.0, CLI (agy) и расширение VS Code.",
-            )
+                "Remove Antigravity region locks: IDE, Antigravity 2.0, CLI (agy), and VS Code extension.",
+            ))
             .size(12.5)
             .color(pal.text_secondary),
         );
@@ -22,10 +54,10 @@ impl AntManagerApp {
 
         let busy = self.patch_scanning || self.patch_busy;
         ui.horizontal_wrapped(|ui| {
-            if primary_button(ui, "Пропатчить всё", !busy, pal).clicked() {
+            if primary_button(ui, tr(lang, "Пропатчить всё", "Patch All"), !busy, pal).clicked() {
                 self.spawn_patch_all(ctx);
             }
-            if glass_button(ui, "Сканировать", !busy, pal).clicked() {
+            if glass_button(ui, tr(lang, "Сканировать", "Scan"), !busy, pal).clicked() {
                 self.spawn_scan_patcher(ctx);
             }
         });
@@ -65,10 +97,17 @@ impl AntManagerApp {
                     ui.set_width((col_max - 36.0).max(320.0));
                     ui.vertical(|ui| {
                         ui.horizontal_wrapped(|ui| {
-                            ui.label(semibold_text("Встроенный патчер", 15.0, pal.text));
+                            ui.label(semibold_text(
+                                tr(lang, "Встроенный патчер", "Built-in Patcher"),
+                                15.0,
+                                pal.text,
+                            ));
                             render_pill(
                                 ui,
-                                &format!("Сигнатуры v{PATCHER_SIGNATURES_VERSION}"),
+                                &match lang {
+                                    Lang::Ru => format!("Сигнатуры v{PATCHER_SIGNATURES_VERSION}"),
+                                    Lang::En => format!("Signatures v{PATCHER_SIGNATURES_VERSION}"),
+                                },
                                 pal.btn_glass,
                                 pal.text_secondary,
                                 pal.btn_rim,
@@ -77,7 +116,7 @@ impl AntManagerApp {
                                 if found_n > 0 && patched_n == found_n {
                                     render_pill(
                                         ui,
-                                        "Всё пропатчено",
+                                        tr(lang, "Всё пропатчено", "All patched"),
                                         pal.success_bg,
                                         pal.success_fg,
                                         pal.success_border,
@@ -85,7 +124,10 @@ impl AntManagerApp {
                                 } else if unpatched_n > 0 {
                                     render_pill(
                                         ui,
-                                        &format!("Не пропатчено: {unpatched_n}"),
+                                        &match lang {
+                                            Lang::Ru => format!("Не пропатчено: {unpatched_n}"),
+                                            Lang::En => format!("Not patched: {unpatched_n}"),
+                                        },
                                         pal.warn_bg,
                                         pal.warn_fg,
                                         pal.warn_border,
@@ -94,19 +136,27 @@ impl AntManagerApp {
                             }
                         });
                         ui.label(
-                            RichText::new(
+                            RichText::new(tr(
+                                lang,
                                 "Снятие региональных ограничений выполняется прямо из менеджера, \
                                  без внешних программ. Перед изменением создаётся резервная копия.",
-                            )
+                                "Region restrictions are patched natively inside Ant Manager with \
+                                 no external tools. Backups are created before modifying any file.",
+                            ))
                             .size(12.0)
                             .color(pal.text_secondary),
                         );
                         if self.patch_scan.is_some() && found_n > 0 {
                             ui.add_space(4.0);
                             ui.label(
-                                RichText::new(format!(
-                                    "Найдено компонентов: {found_n} • пропатчено: {patched_n}"
-                                ))
+                                RichText::new(match lang {
+                                    Lang::Ru => format!(
+                                        "Найдено компонентов: {found_n} • пропатчено: {patched_n}"
+                                    ),
+                                    Lang::En => format!(
+                                        "Found components: {found_n} • patched: {patched_n}"
+                                    ),
+                                })
                                 .size(11.5)
                                 .color(pal.muted),
                             );
@@ -119,7 +169,11 @@ impl AntManagerApp {
                 if self.patch_scanning && self.patch_scan.is_none() {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label("Поиск установленных компонентов Antigravity...");
+                        ui.label(tr(
+                            lang,
+                            "Поиск установленных компонентов Antigravity...",
+                            "Scanning installed Antigravity components...",
+                        ));
                     });
                     return;
                 }
@@ -165,19 +219,34 @@ impl AntManagerApp {
                                 ui.set_max_width(left_w);
                                 ui.spacing_mut().item_spacing.y = 3.0;
                                 ui.horizontal_wrapped(|ui| {
-                                    ui.label(semibold_text(t.id.title(), 14.5, pal.text));
-                                    render_pill(ui, t.status.label(), badge_bg, badge_fg, badge_bd);
+                                    ui.label(semibold_text(
+                                        patch_target_title(t.id, lang),
+                                        14.5,
+                                        pal.text,
+                                    ));
+                                    render_pill(
+                                        ui,
+                                        patch_status_label(t.status, lang),
+                                        badge_bg,
+                                        badge_fg,
+                                        badge_bd,
+                                    );
                                 });
                                 ui.label(
-                                    RichText::new(t.id.description())
+                                    RichText::new(patch_target_desc(t.id, lang))
                                         .size(12.0)
                                         .color(pal.text_secondary),
                                 );
                                 let path_text = if t.path.is_empty() {
-                                    "Путь не найден автоматически".to_string()
+                                    tr(
+                                        lang,
+                                        "Путь не найден автоматически",
+                                        "Path not found automatically",
+                                    )
+                                    .to_string()
                                 } else {
                                     let size_mb = t.file_size_bytes as f64 / (1024.0 * 1024.0);
-                                    format!("{} ({size_mb:.2} МБ)", t.path)
+                                    format!("{} ({size_mb:.2} {})", t.path, tr(lang, "МБ", "MB"))
                                 };
                                 // Длинный путь обрезается «…», целиком — во всплывающей подсказке.
                                 ui.add(
@@ -191,9 +260,14 @@ impl AntManagerApp {
                                 )
                                 .on_hover_text(&path_text);
                                 if let Some(extra) = &t.extra_binary_path {
-                                    let st =
-                                        t.extra_binary_status.map(|s| s.label()).unwrap_or("?");
-                                    let extra_text = format!("Доп. бинарник: {extra} [{st}]");
+                                    let st = t
+                                        .extra_binary_status
+                                        .map(|s| patch_status_label(s, lang))
+                                        .unwrap_or("?");
+                                    let extra_text = format!(
+                                        "{}: {extra} [{st}]",
+                                        tr(lang, "Доп. бинарник", "Extra binary")
+                                    );
                                     ui.add(
                                         egui::Label::new(
                                             RichText::new(&extra_text)
@@ -211,7 +285,14 @@ impl AntManagerApp {
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
                                     let busy = self.patch_busy;
-                                    if glass_button(ui, "Выбрать...", !busy, pal).clicked() {
+                                    if glass_button(
+                                        ui,
+                                        tr(lang, "Выбрать...", "Browse..."),
+                                        !busy,
+                                        pal,
+                                    )
+                                    .clicked()
+                                    {
                                         if let Some(picked) = rfd::FileDialog::new().pick_file() {
                                             self.config.patcher_overrides.insert(
                                                 t.id.key().to_string(),
@@ -223,7 +304,13 @@ impl AntManagerApp {
                                     }
 
                                     if t.has_backup
-                                        && glass_button(ui, "Восстановить", !busy, pal).clicked()
+                                        && glass_button(
+                                            ui,
+                                            tr(lang, "Восстановить", "Restore"),
+                                            !busy,
+                                            pal,
+                                        )
+                                        .clicked()
                                     {
                                         self.spawn_restore_one(
                                             ctx,
@@ -235,7 +322,13 @@ impl AntManagerApp {
 
                                     if !t.path.is_empty()
                                         && t.status != PatchStatus::Patched
-                                        && primary_button(ui, "Пропатчить", !busy, pal).clicked()
+                                        && primary_button(
+                                            ui,
+                                            tr(lang, "Пропатчить", "Patch"),
+                                            !busy,
+                                            pal,
+                                        )
+                                        .clicked()
                                     {
                                         self.spawn_patch_one(
                                             ctx,
@@ -256,11 +349,17 @@ impl AntManagerApp {
                     show_glass_pod(ui, pal, 14, Margin::same(13), |ui| {
                         ui.set_width((col_max - 28.0).max(320.0));
                         ui.horizontal(|ui| {
-                            ui.label(semibold_text("Журнал операций", 12.5, pal.text));
+                            ui.label(semibold_text(
+                                tr(lang, "Журнал операций", "Operation log"),
+                                12.5,
+                                pal.text,
+                            ));
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    if ghost_button(ui, "Очистить", true, pal).clicked() {
+                                    if ghost_button(ui, tr(lang, "Очистить", "Clear"), true, pal)
+                                        .clicked()
+                                    {
                                         self.patch_logs.clear();
                                     }
                                 },

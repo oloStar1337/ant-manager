@@ -24,8 +24,8 @@ Or run locally with `start.bat` / `target\release\AntManager.exe`.
 - Smart low-quota alert banner when the active account drops below `15%`, with one-click switch to the best available account.
 
 **Auto-Switch & Notifications** *(Settings tab)*
-- Automatically switches when the active account's watched model is exhausted (`<= 1%`) to the highest-remaining eligible account (`>= 10%`).
-- Filter watched models (All / Gemini only / Claude & GPT only) and choose which accounts participate.
+- Automatically switches when the running client's watched quota drops to the configurable threshold (`1% / 5% / 10% / 15% / 20%`, default **`5%`**) to an eligible account with `>= threshold + 10%` remaining and no depleted watched models (preventing ping-pong loops).
+- Filter watched models (Gemini default / Claude & GPT / All models) and choose which accounts participate.
 - Local **Auto-Switch History** log visible in Settings.
 - **Quota Recovery Toast**: notifies you when a previously exhausted model recovers (`>= 95%`).
 
@@ -52,7 +52,8 @@ Or run locally with `start.bat` / `target\release\AntManager.exe`.
 - Right-clicking the tray icon opens a minimalist **Liquid Glass** vertical menu (`Show Window`, account list with active checkmark `✓` and live `G XX% · C YY%` quotas, `Refresh Quotas`, `Auto-switch on limit`, `Run with Windows`, `Exit`).
 - Supports silent tray startup on Windows login (`AntManager.exe --tray`) and native Windows toast notifications.
 
-**Liquid Glass UI**
+**Liquid Glass UI & Localization**
+- Full **English & Russian UI** (`src/i18n.rs`) with automatic Windows OS language detection and manual `Auto / Русский / English` toggle in Settings (applies to all tabs, toasts, and tray menu).
 - Custom GLSL shader glass lens effects (`src/lens.rs`) with 4× MSAA and animated background waves (automatically paused when minimized to tray).
 - Choose wave speed (**Off / Calm / Lively**), 4 color palettes (**Tahoe / Aurora / Sunset / Ocean**), and smooth **Dark / Light** theme switching.
 - Custom frameless glass titlebar with drag, edge resize, and DWM rounded corners.

@@ -24,6 +24,8 @@ pub struct AppConfig {
     pub auto_switch_enabled: bool,
     /// За какими моделями следить: "all" | "gemini" | "claude"
     pub auto_switch_watch: String,
+    /// Порог остатка квоты (в %), при достижении которого срабатывает автосмена
+    pub auto_switch_threshold_pct: u8,
     /// ID аккаунтов, исключённых из автосмены (новые аккаунты участвуют)
     pub auto_switch_excluded: Vec<String>,
     /// Фоновая проверка, не слетел ли патч после обновления Antigravity
@@ -32,6 +34,8 @@ pub struct AppConfig {
     pub patch_auto_repatch: bool,
     /// Скорость анимации волн: "off" | "calm" | "lively"
     pub wave_animation: String,
+    /// Язык интерфейса: "auto" | "ru" | "en"
+    pub language: String,
     /// Палитра фоновых волн: "tahoe" | "aurora" | "sunset" | "ocean"
     pub wave_palette: String,
 }
@@ -48,11 +52,13 @@ impl Default for AppConfig {
             patcher_overrides: HashMap::new(),
             auto_switch_enabled: false,
             auto_switch_watch: "gemini".to_string(),
+            auto_switch_threshold_pct: 5,
             auto_switch_excluded: Vec::new(),
             patch_watch_enabled: true,
             patch_auto_repatch: false,
             wave_animation: "calm".to_string(),
             wave_palette: "tahoe".to_string(),
+            language: "auto".to_string(),
         }
     }
 }

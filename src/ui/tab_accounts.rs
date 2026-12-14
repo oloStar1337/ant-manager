@@ -4,8 +4,9 @@ use super::*;
 
 impl AntManagerApp {
     pub(super) fn render_accounts_tab(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, pal: &ThemePalette) {
+        let lang = self.lang();
         ui.horizontal(|ui| {
-            ui.label(semibold_text("Аккаунты", 24.0, pal.text));
+            ui.label(semibold_text(tr(lang, "Аккаунты", "Accounts"), 24.0, pal.text));
             ui.add_space(4.0);
             render_pill(
                 ui,
@@ -17,9 +18,11 @@ impl AntManagerApp {
         });
         ui.add_space(2.0);
         ui.label(
-            RichText::new(
+            RichText::new(tr(
+                lang,
                 "Быстрое переключение профилей, контроль лимитов и изолированный прокси на каждый аккаунт.",
-            )
+                "Fast profile switching, quota tracking, and isolated per-account proxies.",
+            ))
             .size(12.5)
             .color(pal.text_secondary),
         );
@@ -30,25 +33,31 @@ impl AntManagerApp {
             ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
 
             if self.oauth_in_progress {
-                if danger_button(ui, "Отменить вход", pal).clicked() {
+                if danger_button(ui, tr(lang, "Отменить вход", "Cancel Sign-In"), pal).clicked() {
                     self.cancel_google_login();
                 }
-            } else if primary_button(ui, "+ Добавить аккаунт", true, pal).clicked() {
+            } else if primary_button(ui, tr(lang, "+ Добавить аккаунт", "+ Add Account"), true, pal).clicked() {
                 self.spawn_google_login(ctx);
             }
 
-            if glass_button(ui, "Импорт из системы", true, pal).clicked() {
+            if glass_button(ui, tr(lang, "Импорт из системы", "Import System"), true, pal).clicked() {
                 self.spawn_import_system(ctx);
             }
 
-            if glass_button(ui, "Импорт JSON", true, pal).clicked() {
+            if glass_button(ui, tr(lang, "Импорт JSON", "Import JSON"), true, pal).clicked() {
                 if let Some(path) = rfd::FileDialog::new()
                     .add_filter("JSON", &["json"])
                     .pick_file()
                 {
                     match import_accounts_from_file(&path) {
                         Ok(cnt) => {
-                            self.show_toast(format!("Импортировано аккаунтов: {cnt}"), false);
+                            self.show_toast(
+                                match lang {
+                                    Lang::Ru => format!("Импортировано аккаунтов: {cnt}"),
+                                    Lang::En => format!("Imported accounts: {cnt}"),
+                                },
+                                false,
+                            );
                             self.spawn_load_accounts(ctx);
                         }
                         Err(err) => self.show_toast(err, true),
@@ -56,7 +65,7 @@ impl AntManagerApp {
                 }
             }
 
-            if glass_button(ui, "Экспорт JSON", true, pal).clicked() {
+            if glass_button(ui, tr(lang, "Экспорт JSON", "Export JSON"), true, pal).clicked() {
                 if let Some(path) = rfd::FileDialog::new()
                     .set_file_name("ant-accounts-backup.json")
                     .add_filter("JSON", &["json"])
@@ -64,29 +73,39 @@ impl AntManagerApp {
                 {
                     match export_accounts_to_file(&path) {
                         Ok(cnt) => {
-                            self.show_toast(format!("Экспортировано аккаунтов: {cnt}"), false)
+                            self.show_toast(
+                                match lang {
+                                    Lang::Ru => format!("Экспортировано аккаунтов: {cnt}"),
+                                    Lang::En => format!("Exported accounts: {cnt}"),
+                                },
+                                false,
+                            )
                         }
                         Err(err) => self.show_toast(err, true),
                     }
                 }
             }
 
-            if glass_button(ui, "Прокси списком", !self.accounts.is_empty(), pal)
-                .on_hover_text("Вставить или загрузить список прокси и раздать по одному на аккаунт")
+            if glass_button(ui, tr(lang, "Прокси списком", "Bulk Proxy"), !self.accounts.is_empty(), pal)
+                .on_hover_text(tr(
+                    lang,
+                    "Вставить или загрузить список прокси и раздать по одному на аккаунт",
+                    "Paste or load a proxy list and assign one per account",
+                ))
                 .clicked()
             {
                 self.bulk_proxy_open = !self.bulk_proxy_open;
             }
 
-            if glass_button(ui, "Обновить", !self.accounts_loading, pal).clicked() {
+            if glass_button(ui, tr(lang, "Обновить", "Refresh"), !self.accounts_loading, pal).clicked() {
                 self.spawn_load_accounts(ctx);
             }
 
             let any_quota_loading = !self.quota_loading_ids.is_empty();
             let quota_btn_label = if any_quota_loading {
-                "Лимиты..."
+                tr(lang, "Лимиты...", "Quotas...")
             } else {
-                "Обновить лимиты"
+                tr(lang, "Обновить лимиты", "Refresh Quotas")
             };
             if glass_button(
                 ui,
@@ -100,8 +119,12 @@ impl AntManagerApp {
             }
 
             let any_proxy = self.accounts.iter().any(|a| a.active_proxy_url().is_some());
-            if glass_button(ui, "Проверить прокси", any_proxy, pal)
-                .on_hover_text("Проверить доступность Google и страну через прокси всех аккаунтов")
+            if glass_button(ui, tr(lang, "Проверить прокси", "Check Proxies"), any_proxy, pal)
+                .on_hover_text(tr(
+                    lang,
+                    "Проверить доступность Google и страну через прокси всех аккаунтов",
+                    "Test Google reachability and exit country through all configured proxies",
+                ))
                 .clicked()
             {
                 self.spawn_check_all_proxies(ctx);
@@ -127,12 +150,18 @@ impl AntManagerApp {
                 ui.set_width(ui.available_width().min(MAX_CONTENT_WIDTH - 36.0));
                 ui.add_space(12.0);
                 ui.vertical_centered(|ui| {
-                    ui.label(semibold_text("Нет сохранённых аккаунтов", 16.0, pal.text));
+                    ui.label(semibold_text(
+                        tr(lang, "Нет сохранённых аккаунтов", "No saved accounts"),
+                        16.0,
+                        pal.text,
+                    ));
                     ui.add_space(4.0);
                     ui.label(
-                        RichText::new(
+                        RichText::new(tr(
+                            lang,
                             "Нажмите «+ Добавить аккаунт» для входа через Google или «Импорт из системы».",
-                        )
+                            "Click \"+ Add Account\" to sign in with Google or \"Import System\".",
+                        ))
                         .size(13.0)
                         .color(pal.muted),
                     );
@@ -253,8 +282,20 @@ impl AntManagerApp {
                             .show(ui, |ui| {
                                 ui.set_width(inner_w);
                                 let mut job = egui::text::LayoutJob::default();
+                                let low_family_disp = match (lang, low_family.as_str()) {
+                                    (Lang::En, "Gemini модели") => "Gemini Models",
+                                    (Lang::En, "Claude и GPT") => "Claude & GPT",
+                                    _ => low_family.as_str(),
+                                };
                                 job.append(
-                                    &format!("У активного аккаунта {active_email} мало квоты "),
+                                    &match lang {
+                                        Lang::Ru => format!(
+                                            "У активного аккаунта {active_email} мало квоты "
+                                        ),
+                                        Lang::En => format!(
+                                            "Active account {active_email} is low on "
+                                        ),
+                                    },
                                     0.0,
                                     egui::TextFormat {
                                         font_id: semibold_font(13.0),
@@ -263,7 +304,7 @@ impl AntManagerApp {
                                     },
                                 );
                                 job.append(
-                                    &format!("{low_family} ({min_pct}%)"),
+                                    &format!("{low_family_disp} ({min_pct}%)"),
                                     0.0,
                                     egui::TextFormat {
                                         font_id: semibold_font(13.2),
@@ -272,7 +313,10 @@ impl AntManagerApp {
                                     },
                                 );
 
-                                let btn_label = format!("Переключить на {best_name}");
+                                let btn_label = match lang {
+                                    Lang::Ru => format!("Переключить на {best_name}"),
+                                    Lang::En => format!("Switch to {best_name}"),
+                                };
                                 let btn_galley = ui.painter().layout_no_wrap(
                                     btn_label.clone(),
                                     semibold_font(12.4),
@@ -448,16 +492,22 @@ impl AntManagerApp {
                             } else {
                                 (pal.btn_glass, pal.text_secondary, pal.btn_rim)
                             };
-                            let tooltip = if sub.is_restricted {
-                                format!(
+                            let lang = self.lang();
+                            let tooltip = match (lang, sub.is_restricted) {
+                                (Lang::Ru, true) => format!(
                                     "Ограниченная подписка (студенческая / базовый доступ) • {}",
                                     sub.models_badge
-                                )
-                            } else {
-                                format!(
+                                ),
+                                (Lang::Ru, false) => format!(
                                     "Полная платная подписка • {}",
                                     sub.models_badge
-                                )
+                                ),
+                                (Lang::En, true) => {
+                                    "Restricted subscription (student / limited model access)".to_string()
+                                }
+                                (Lang::En, false) => {
+                                    "Full paid subscription (all models available)".to_string()
+                                }
                             };
                             render_pill_with_tooltip(
                                 ui,
@@ -524,6 +574,7 @@ impl AntManagerApp {
     /// Панель «Прокси списком»: список прокси (вставить или из .txt) раздаётся
     /// по аккаунтам сверху вниз, по одному прокси на аккаунт.
     fn render_bulk_proxy_panel(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, pal: &ThemePalette) {
+        let lang = self.lang();
         let (parsed, errors) = parse_proxy_list(&self.bulk_proxy_text);
         let targets: Vec<AccountRecord> = self
             .accounts
@@ -534,13 +585,20 @@ impl AntManagerApp {
 
         show_glass_card(ui, ctx, pal, false, |ui| {
             ui.set_width((ui.available_width().min(MAX_CONTENT_WIDTH) - 36.0).max(320.0));
-            ui.label(semibold_text("Прокси списком", 15.0, pal.text));
+            ui.label(semibold_text(
+                tr(lang, "Прокси списком", "Bulk Proxy"),
+                15.0,
+                pal.text,
+            ));
             ui.add_space(2.0);
             ui.label(
-                RichText::new(
+                RichText::new(tr(
+                    lang,
                     "По одному на строку: host:port, host:port:логин:пароль, логин:пароль@host:port, socks5://host:port. \
                      Строки с # пропускаются. Прокси раздаются по аккаунтам сверху вниз, по одному на аккаунт.",
-                )
+                    "One per line: host:port, host:port:user:pass, user:pass@host:port, socks5://host:port. \
+                     Lines starting with # are skipped. Assigned top-to-bottom, one proxy per account.",
+                ))
                 .size(11.5)
                 .color(pal.muted),
             );
@@ -560,7 +618,10 @@ impl AntManagerApp {
                 ui.spacing_mut().item_spacing = Vec2::new(8.0, 6.0);
                 render_pill(
                     ui,
-                    &format!("Распознано: {}", parsed.len()),
+                    &match lang {
+                        Lang::Ru => format!("Распознано: {}", parsed.len()),
+                        Lang::En => format!("Parsed: {}", parsed.len()),
+                    },
                     pal.btn_glass,
                     pal.text_secondary,
                     pal.btn_rim,
@@ -569,12 +630,15 @@ impl AntManagerApp {
                     let tip = errors
                         .iter()
                         .take(8)
-                        .map(|(line, e)| format!("Строка {line}: {e}"))
+                        .map(|(line, e)| format!("{} {line}: {e}", tr(lang, "Строка", "Line")))
                         .collect::<Vec<_>>()
                         .join("\n");
                     render_pill_with_tooltip(
                         ui,
-                        &format!("С ошибкой: {}", errors.len()),
+                        &match lang {
+                            Lang::Ru => format!("С ошибкой: {}", errors.len()),
+                            Lang::En => format!("Invalid: {}", errors.len()),
+                        },
                         pal.danger_bg,
                         pal.danger_fg,
                         pal.danger_border,
@@ -583,7 +647,10 @@ impl AntManagerApp {
                 }
                 render_pill(
                     ui,
-                    &format!("Аккаунтов получат: {}", parsed.len().min(targets.len())),
+                    &match lang {
+                        Lang::Ru => format!("Аккаунтов получат: {}", parsed.len().min(targets.len())),
+                        Lang::En => format!("Accounts to assign: {}", parsed.len().min(targets.len())),
+                    },
                     pal.proxy_bg,
                     pal.proxy_fg,
                     pal.proxy_border,
@@ -598,19 +665,30 @@ impl AntManagerApp {
                     self.bulk_proxy_only_empty = only_empty;
                 }
                 ui.label(
-                    RichText::new("Только аккаунтам без прокси")
-                        .size(12.0)
-                        .color(pal.text_secondary),
+                    RichText::new(tr(
+                        lang,
+                        "Только аккаунтам без прокси",
+                        "Only accounts without a proxy",
+                    ))
+                    .size(12.0)
+                    .color(pal.text_secondary),
                 );
                 ui.add_space(8.0);
 
                 let can_apply = !parsed.is_empty() && !targets.is_empty();
-                if primary_button(ui, "Раздать по аккаунтам", can_apply, pal).clicked() {
+                if primary_button(
+                    ui,
+                    tr(lang, "Раздать по аккаунтам", "Assign to Accounts"),
+                    can_apply,
+                    pal,
+                )
+                .clicked()
+                {
                     self.apply_bulk_proxies(ctx, &parsed, &targets);
                 }
-                if glass_button(ui, "Из файла…", true, pal).clicked() {
+                if glass_button(ui, tr(lang, "Из файла…", "From File…"), true, pal).clicked() {
                     if let Some(path) = rfd::FileDialog::new()
-                        .add_filter("Текст", &["txt", "csv", "list"])
+                        .add_filter(tr(lang, "Текст", "Text"), &["txt", "csv", "list"])
                         .pick_file()
                     {
                         match std::fs::read(&path) {
@@ -619,7 +697,10 @@ impl AntManagerApp {
                                     .trim_start_matches('\u{feff}')
                                     .to_string();
                             }
-                            Err(e) => self.show_toast(format!("Не удалось прочитать файл: {e}"), true),
+                            Err(e) => self.show_toast(
+                                format!("{}: {e}", tr(lang, "Не удалось прочитать файл", "Failed to read file")),
+                                true,
+                            ),
                         }
                     }
                 }
@@ -630,9 +711,18 @@ impl AntManagerApp {
                     .filter(|s| !s.trim().is_empty())
                     .map(ToString::to_string)
                     .collect();
-                if glass_button(ui, "Экспорт .txt", !saved_proxies.is_empty(), pal)
-                    .on_hover_text("Сохранить прокси всех аккаунтов в текстовый файл")
-                    .clicked()
+                if glass_button(
+                    ui,
+                    tr(lang, "Экспорт .txt", "Export .txt"),
+                    !saved_proxies.is_empty(),
+                    pal,
+                )
+                .on_hover_text(tr(
+                    lang,
+                    "Сохранить прокси всех аккаунтов в текстовый файл",
+                    "Save all configured proxies to a text file",
+                ))
+                .clicked()
                 {
                     if let Some(path) = rfd::FileDialog::new()
                         .set_file_name("ant-proxies.txt")
@@ -641,14 +731,20 @@ impl AntManagerApp {
                     {
                         match std::fs::write(&path, saved_proxies.join("\n")) {
                             Ok(_) => self.show_toast(
-                                format!("Экспортировано прокси: {}", saved_proxies.len()),
+                                match lang {
+                                    Lang::Ru => format!("Экспортировано прокси: {}", saved_proxies.len()),
+                                    Lang::En => format!("Exported proxies: {}", saved_proxies.len()),
+                                },
                                 false,
                             ),
-                            Err(e) => self.show_toast(format!("Ошибка сохранения: {e}"), true),
+                            Err(e) => self.show_toast(
+                                format!("{}: {e}", tr(lang, "Ошибка сохранения", "Save failed")),
+                                true,
+                            ),
                         }
                     }
                 }
-                if ghost_button(ui, "Закрыть", true, pal).clicked() {
+                if ghost_button(ui, tr(lang, "Закрыть", "Close"), true, pal).clicked() {
                     self.bulk_proxy_open = false;
                 }
             });
@@ -656,6 +752,7 @@ impl AntManagerApp {
     }
 
     fn apply_bulk_proxies(&mut self, ctx: &egui::Context, proxies: &[String], targets: &[AccountRecord]) {
+        let lang = self.lang();
         let n = proxies.len().min(targets.len());
         let mut done = 0;
         let mut last_err = None;
@@ -668,15 +765,24 @@ impl AntManagerApp {
                 Err(e) => last_err = Some(e),
             }
         }
-        let mut msg = format!("Прокси назначены: {done} из {n}, идёт проверка");
+        let mut msg = match lang {
+            Lang::Ru => format!("Прокси назначены: {done} из {n}, идёт проверка"),
+            Lang::En => format!("Assigned {done} of {n} proxies, testing..."),
+        };
         if targets.len() > n {
-            msg.push_str(&format!(" • без прокси осталось: {}", targets.len() - n));
+            msg.push_str(&match lang {
+                Lang::Ru => format!(" • без прокси осталось: {}", targets.len() - n),
+                Lang::En => format!(" • remaining without proxy: {}", targets.len() - n),
+            });
         }
         if proxies.len() > n {
-            msg.push_str(&format!(" • лишних прокси: {}", proxies.len() - n));
+            msg.push_str(&match lang {
+                Lang::Ru => format!(" • лишних прокси: {}", proxies.len() - n),
+                Lang::En => format!(" • unused proxies: {}", proxies.len() - n),
+            });
         }
         match last_err {
-            Some(e) => self.show_toast(format!("{msg}. Ошибка: {e}"), true),
+            Some(e) => self.show_toast(format!("{msg}. {}: {e}", tr(lang, "Ошибка", "Error")), true),
             None => {
                 self.show_toast(msg, false);
                 self.bulk_proxy_open = false;
@@ -695,16 +801,20 @@ impl AntManagerApp {
         is_busy: bool,
         pal: &ThemePalette,
     ) {
+        let lang = self.lang();
         ui.spacing_mut().item_spacing.x = 6.0;
         let confirming_del =
             self.confirm_delete_id.as_deref() == Some(&acc.id);
         if confirming_del {
-            if danger_button(ui, "Да, удалить", pal).clicked() {
+            if danger_button(ui, tr(lang, "Да, удалить", "Yes, delete"), pal).clicked() {
                 self.confirm_delete_id = None;
                 match delete_account(&acc.id) {
                     Ok(_) => {
                         self.show_toast(
-                            format!("Удалён аккаунт {}", acc.email),
+                            match lang {
+                                Lang::Ru => format!("Удалён аккаунт {}", acc.email),
+                                Lang::En => format!("Deleted account {}", acc.email),
+                            },
                             false,
                         );
                         self.spawn_load_accounts(ctx);
@@ -712,25 +822,29 @@ impl AntManagerApp {
                     Err(err) => self.show_toast(err, true),
                 }
             }
-            if glass_button(ui, "Отмена", true, pal).clicked() {
+            if glass_button(ui, tr(lang, "Отмена", "Cancel"), true, pal).clicked() {
                 self.confirm_delete_id = None;
             }
         } else if trash_icon_button(ui, !is_busy, pal)
-            .on_hover_text("Удалить аккаунт")
+            .on_hover_text(tr(lang, "Удалить аккаунт", "Delete account"))
             .clicked()
         {
             self.confirm_delete_id = Some(acc.id.clone());
         }
 
-        if glass_button(ui, "Токен", !is_busy, pal)
-            .on_hover_text("Обновить OAuth-токен аккаунта")
+        if glass_button(ui, tr(lang, "Токен", "Token"), !is_busy, pal)
+            .on_hover_text(tr(lang, "Обновить OAuth-токен аккаунта", "Refresh OAuth token"))
             .clicked()
         {
             self.spawn_refresh_account(ctx, acc.clone());
         }
 
         if glass_button(ui, "CLI", !is_busy, pal)
-            .on_hover_text("Применить для Antigravity CLI (agy)")
+            .on_hover_text(tr(
+                lang,
+                "Применить для Antigravity CLI (agy)",
+                "Apply to Antigravity CLI (agy)",
+            ))
             .clicked()
         {
             self.spawn_switch_account(
@@ -741,7 +855,11 @@ impl AntManagerApp {
         }
 
         if glass_button(ui, "IDE", !is_busy, pal)
-            .on_hover_text("Переключить и запустить Antigravity IDE")
+            .on_hover_text(tr(
+                lang,
+                "Переключить и запустить Antigravity IDE",
+                "Switch and launch Antigravity IDE",
+            ))
             .clicked()
         {
             self.spawn_switch_account(
@@ -752,11 +870,11 @@ impl AntManagerApp {
         }
 
         let primary_label = if is_busy {
-            "Переключение..."
+            tr(lang, "Переключение...", "Switching...")
         } else if acc.active_proxy_url().is_some() {
-            "Запустить App (прокси)"
+            tr(lang, "Запустить App (прокси)", "Launch App (proxy)")
         } else {
-            "Запустить App"
+            tr(lang, "Запустить App", "Launch App")
         };
         if primary_button(ui, primary_label, !is_busy, pal).clicked() {
             self.spawn_switch_account(
@@ -773,6 +891,7 @@ impl AntManagerApp {
         acc: &AccountRecord,
         pal: &ThemePalette,
     ) {
+        let lang = self.lang();
         let is_loading = self.quota_loading_ids.contains_key(&acc.id);
         let quota_err = self.quota_errors.get(&acc.id);
         let avail_w = ui.available_width();
@@ -781,7 +900,11 @@ impl AntManagerApp {
             if quota.is_forbidden {
                 render_pill(
                     ui,
-                    "Доступ к моделям ограничен (403)",
+                    tr(
+                        lang,
+                        "Доступ к моделям ограничен (403)",
+                        "Model access restricted (403)",
+                    ),
                     pal.danger_bg,
                     pal.danger_fg,
                     pal.danger_border,
@@ -790,7 +913,7 @@ impl AntManagerApp {
                 let groups = build_usage_groups(quota);
                 if groups.is_empty() {
                     ui.label(
-                        RichText::new("Нет данных по лимитам")
+                        RichText::new(tr(lang, "Нет данных по лимитам", "No quota data"))
                             .size(12.0)
                             .color(pal.muted),
                     );
@@ -806,7 +929,7 @@ impl AntManagerApp {
                     ui.spacing_mut().item_spacing.x = gap;
                     ui.horizontal_wrapped(|ui| {
                         for g in &groups {
-                            render_usage_group_card(ui, g, tile_width, pal);
+                            render_usage_group_card(ui, g, tile_width, lang, pal);
                         }
                     });
                 }
@@ -815,14 +938,14 @@ impl AntManagerApp {
             ui.horizontal(|ui| {
                 ui.spinner();
                 ui.label(
-                    RichText::new("Загрузка лимитов...")
+                    RichText::new(tr(lang, "Загрузка лимитов...", "Loading quotas..."))
                         .size(12.0)
                         .color(pal.muted),
                 );
             });
         } else {
             ui.label(
-                RichText::new("Лимиты ещё не загружены")
+                RichText::new(tr(lang, "Лимиты ещё не загружены", "Quotas not loaded yet"))
                     .size(12.0)
                     .color(pal.muted),
             );
@@ -842,6 +965,7 @@ impl AntManagerApp {
         live_running_proxy: Option<&str>,
         pal: &ThemePalette,
     ) {
+        let lang = self.lang();
         let is_editing = self.editing_proxy_account_id.as_deref() == Some(&acc.id);
         let check_state = self.proxy_check_states.get(&acc.id).cloned();
         let is_quota_loading = self.quota_loading_ids.contains_key(&acc.id);
@@ -868,11 +992,18 @@ impl AntManagerApp {
                                 match update_account_proxy(&acc.id, Some(existing_url), true) {
                                     Ok(_) => {
                                         self.show_toast(
-                                            format!(
-                                                "Прокси включён для {}: {}",
-                                                acc.email,
-                                                mask_proxy_url(existing_url)
-                                            ),
+                                            match lang {
+                                                Lang::Ru => format!(
+                                                    "Прокси включён для {}: {}",
+                                                    acc.email,
+                                                    mask_proxy_url(existing_url)
+                                                ),
+                                                Lang::En => format!(
+                                                    "Proxy enabled for {}: {}",
+                                                    acc.email,
+                                                    mask_proxy_url(existing_url)
+                                                ),
+                                            },
                                             false,
                                         );
                                         self.spawn_load_accounts(ctx);
@@ -887,10 +1018,16 @@ impl AntManagerApp {
                             match update_account_proxy(&acc.id, acc.proxy_url.as_deref(), false) {
                                 Ok(_) => {
                                     self.show_toast(
-                                        format!(
-                                            "Прокси отключён для {} (прямое подключение)",
-                                            acc.email
-                                        ),
+                                        match lang {
+                                            Lang::Ru => format!(
+                                                "Прокси отключён для {} (прямое подключение)",
+                                                acc.email
+                                            ),
+                                            Lang::En => format!(
+                                                "Proxy disabled for {} (direct connection)",
+                                                acc.email
+                                            ),
+                                        },
                                         false,
                                     );
                                     self.spawn_load_accounts(ctx);
@@ -901,7 +1038,7 @@ impl AntManagerApp {
                     }
 
                     ui.label(semibold_text(
-                        "Прокси",
+                        tr(lang, "Прокси", "Proxy"),
                         12.5,
                         if acc.proxy_enabled { pal.text } else { pal.muted },
                     ));
@@ -922,10 +1059,11 @@ impl AntManagerApp {
                                 ui.spinner();
                             }
                             Some(ProxyCheckState::Ok(res)) => {
+                                let ms_unit = tr(lang, "мс", "ms");
                                 let label = if let Some(cc) = &res.country {
-                                    format!("{cc} • {} мс", res.latency_ms)
+                                    format!("{cc} • {} {ms_unit}", res.latency_ms)
                                 } else {
-                                    format!("{} мс", res.latency_ms)
+                                    format!("{} {ms_unit}", res.latency_ms)
                                 };
                                 render_sized_pill(
                                     ui,
@@ -936,12 +1074,16 @@ impl AntManagerApp {
                                     24.0,
                                     11.5,
                                 )
-                                .on_hover_text("Google отвечает через этот прокси");
+                                .on_hover_text(tr(
+                                    lang,
+                                    "Google отвечает через этот прокси",
+                                    "Google responds through this proxy",
+                                ));
                             }
                             Some(ProxyCheckState::Err(msg)) => {
                                 render_sized_pill(
                                     ui,
-                                    "Недоступен",
+                                    tr(lang, "Недоступен", "Unreachable"),
                                     pal.danger_bg,
                                     pal.danger_fg,
                                     pal.danger_border,
@@ -953,28 +1095,31 @@ impl AntManagerApp {
                             None => {}
                         }
 
-                        if small_glass_button(ui, "Проверить", true, pal).clicked() {
+                        if small_glass_button(ui, tr(lang, "Проверить", "Check"), true, pal).clicked() {
                             self.spawn_check_proxy(ctx, acc.id.clone(), active_url.to_string());
                         }
-                        if small_glass_button(ui, "Изменить", true, pal).clicked() {
+                        if small_glass_button(ui, tr(lang, "Изменить", "Edit"), true, pal).clicked() {
                             self.editing_proxy_account_id = Some(acc.id.clone());
                             self.editing_proxy_draft = active_url.to_string();
                         }
                     } else if let Some(live_p) = live_running_proxy {
                         render_sized_pill(
                             ui,
-                            &format!("Активен в процессе: {live_p}"),
+                            &format!("{}: {live_p}", tr(lang, "Активен в процессе", "Active in process")),
                             pal.proxy_bg,
                             pal.proxy_fg,
                             pal.proxy_border,
                             24.0,
                             11.5,
                         );
-                        if small_glass_button(ui, "Привязать", true, pal).clicked() {
+                        if small_glass_button(ui, tr(lang, "Привязать", "Bind"), true, pal).clicked() {
                             match update_account_proxy(&acc.id, Some(live_p), true) {
                                 Ok(_) => {
                                     self.show_toast(
-                                        format!("Прокси {live_p} сохранён для {}", acc.email),
+                                        match lang {
+                                            Lang::Ru => format!("Прокси {live_p} сохранён для {}", acc.email),
+                                            Lang::En => format!("Proxy {live_p} saved for {}", acc.email),
+                                        },
                                         false,
                                     );
                                     self.spawn_load_accounts(ctx);
@@ -982,7 +1127,7 @@ impl AntManagerApp {
                                 Err(err) => self.show_toast(err, true),
                             }
                         }
-                        if !is_editing && small_glass_button(ui, "Настроить", true, pal).clicked() {
+                        if !is_editing && small_glass_button(ui, tr(lang, "Настроить", "Configure"), true, pal).clicked() {
                             self.editing_proxy_account_id = Some(acc.id.clone());
                             self.editing_proxy_draft = live_p.to_string();
                         }
@@ -990,10 +1135,13 @@ impl AntManagerApp {
                         let saved_hint = acc
                             .proxy_url
                             .as_deref()
-                            .map(|u| format!("Напрямую (сохранён {})", mask_proxy_url(u)))
-                            .unwrap_or_else(|| "Прямое подключение".to_string());
+                            .map(|u| match lang {
+                                Lang::Ru => format!("Напрямую (сохранён {})", mask_proxy_url(u)),
+                                Lang::En => format!("Direct (saved {})", mask_proxy_url(u)),
+                            })
+                            .unwrap_or_else(|| tr(lang, "Прямое подключение", "Direct connection").to_string());
                         ui.label(RichText::new(saved_hint).size(12.0).color(pal.muted));
-                        if !is_editing && small_glass_button(ui, "Настроить", true, pal).clicked() {
+                        if !is_editing && small_glass_button(ui, tr(lang, "Настроить", "Configure"), true, pal).clicked() {
                             self.editing_proxy_account_id = Some(acc.id.clone());
                             self.editing_proxy_draft = acc
                                 .proxy_url
@@ -1008,7 +1156,7 @@ impl AntManagerApp {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if is_quota_loading {
                     ui.spinner();
-                } else if small_glass_button(ui, "Обновить лимиты", true, pal).clicked() {
+                } else if small_glass_button(ui, tr(lang, "Обновить лимиты", "Refresh Quotas"), true, pal).clicked() {
                     self.spawn_fetch_quota_for_account(ctx, acc.clone());
                 }
             });
@@ -1024,16 +1172,20 @@ impl AntManagerApp {
                             .font(FontId::monospace(12.5))
                             .margin(Margin::symmetric(10, 6))
                             .vertical_align(egui::Align::Center)
-                            .hint_text("host:port, host:port:логин:пароль, socks5://…"),
+                            .hint_text(tr(
+                                lang,
+                                "host:port, host:port:логин:пароль, socks5://…",
+                                "host:port, host:port:user:pass, socks5://…",
+                            )),
                     );
 
-                    if primary_button(ui, "Сохранить и включить", true, pal).clicked() {
+                    if primary_button(ui, tr(lang, "Сохранить и включить", "Save & Enable"), true, pal).clicked() {
                         let raw = self.editing_proxy_draft.trim().to_string();
                         if raw.is_empty() {
                             match update_account_proxy(&acc.id, None, false) {
                                 Ok(_) => {
                                     self.editing_proxy_account_id = None;
-                                    self.show_toast("Прокси очищен", false);
+                                    self.show_toast(tr(lang, "Прокси очищен", "Proxy cleared"), false);
                                     self.spawn_load_accounts(ctx);
                                 }
                                 Err(err) => self.show_toast(err, true),
@@ -1045,11 +1197,18 @@ impl AntManagerApp {
                                 Ok(canon) => {
                                     self.editing_proxy_account_id = None;
                                     self.show_toast(
-                                        format!(
-                                            "Прокси сохранён для {}: {}",
-                                            acc.email,
-                                            mask_proxy_url(&canon)
-                                        ),
+                                        match lang {
+                                            Lang::Ru => format!(
+                                                "Прокси сохранён для {}: {}",
+                                                acc.email,
+                                                mask_proxy_url(&canon)
+                                            ),
+                                            Lang::En => format!(
+                                                "Proxy saved for {}: {}",
+                                                acc.email,
+                                                mask_proxy_url(&canon)
+                                            ),
+                                        },
                                         false,
                                     );
                                     // Сразу проверить, что через него доходит Google
@@ -1061,7 +1220,7 @@ impl AntManagerApp {
                         }
                     }
 
-                    if small_glass_button(ui, "Проверить", true, pal).clicked() {
+                    if small_glass_button(ui, tr(lang, "Проверить", "Check"), true, pal).clicked() {
                         let raw = self.editing_proxy_draft.trim().to_string();
                         if !raw.is_empty() {
                             self.spawn_check_proxy(ctx, acc.id.clone(), raw);
@@ -1072,16 +1231,18 @@ impl AntManagerApp {
                         self.editing_proxy_draft = "127.0.0.1:2080".to_string();
                     }
 
-                    if ghost_button(ui, "Отмена", true, pal).clicked() {
+                    if ghost_button(ui, tr(lang, "Отмена", "Cancel"), true, pal).clicked() {
                         self.editing_proxy_account_id = None;
                     }
                 });
                 ui.add_space(4.0);
                 ui.label(
-                    RichText::new(
+                    RichText::new(tr(
+                        lang,
                         "Прокси действует только на Antigravity, запущенный отсюда: окну передаётся --proxy-server, \
                          а language_server.exe (ИИ-запросы) — HTTP_PROXY/HTTPS_PROXY/ALL_PROXY. Реестр и система не меняются.",
-                    )
+                        "Applies only to Antigravity launched from here: --proxy-server is passed to Chromium and HTTP_PROXY/HTTPS_PROXY/ALL_PROXY to language_server.exe. System registry is untouched.",
+                    ))
                     .size(11.0)
                     .color(pal.muted),
                 );
@@ -1090,10 +1251,12 @@ impl AntManagerApp {
                     .unwrap_or(false);
                 if draft_has_auth {
                     ui.label(
-                        RichText::new(
+                        RichText::new(tr(
+                            lang,
                             "Прокси с логином: встроенный локальный релей автоматически подставит логин/пароль для окна Antigravity; \
                              при желании можно по-прежнему использовать Throne (127.0.0.1:2080).",
-                        )
+                            "Authenticated proxy: the built-in local relay automatically injects credentials for the Antigravity window; you can also keep using Throne (127.0.0.1:2080).",
+                        ))
                         .size(11.0)
                         .color(pal.text_secondary),
                     );

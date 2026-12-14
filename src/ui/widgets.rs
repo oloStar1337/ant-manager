@@ -507,6 +507,7 @@ pub(super) fn theme_slider(
     ui: &mut egui::Ui,
     width: f32,
     is_dark: bool,
+    lang: Lang,
     pal: &ThemePalette,
 ) -> Option<bool> {
     let (rect, resp) =
@@ -601,7 +602,10 @@ pub(super) fn theme_slider(
 
     // Иконки и подписи; насколько половина «выбрана» — по положению капли.
     let t = pos.clamp(0.0, 1.0);
-    for (i, label) in ["Тёмная", "Светлая"].into_iter().enumerate() {
+    for (i, label) in [tr(lang, "Тёмная", "Dark"), tr(lang, "Светлая", "Light")]
+        .into_iter()
+        .enumerate()
+    {
         let k = if i == 0 { 1.0 - t } else { t }; // 1 — капля здесь
         let seg_c = Pos2::new(rect.left() + half * (i as f32 + 0.5), rect.center().y);
         let font = FontId::proportional(12.0);
@@ -638,7 +642,11 @@ pub(super) fn theme_slider(
             egui::WidgetType::RadioButton,
             true,
             is_dark,
-            if is_dark { "Тема: тёмная" } else { "Тема: светлая" },
+            if is_dark {
+                tr(lang, "Тема: тёмная", "Theme: dark")
+            } else {
+                tr(lang, "Тема: светлая", "Theme: light")
+            },
         )
     });
     choice
@@ -814,10 +822,40 @@ pub(super) fn render_capsule_badge(
     render_sized_pill(ui, text, bg, fg, border, 20.0, 11.0)
 }
 
+fn localize_group_title(title: &str, lang: Lang) -> &str {
+    match lang {
+        Lang::Ru => title,
+        Lang::En => match title {
+            "Gemini модели" => "Gemini Models",
+            "Claude и GPT" => "Claude & GPT",
+            "Модели" => "Models",
+            other => other,
+        },
+    }
+}
+
+fn localize_reset_label(reset: &str, lang: Lang) -> String {
+    match lang {
+        Lang::Ru => format!("• сброс {reset}"),
+        Lang::En => {
+            let en = if reset == "скоро" {
+                "soon".to_string()
+            } else {
+                reset
+                    .replace('д', "d")
+                    .replace('ч', "h")
+                    .replace('м', "m")
+            };
+            format!("• resets {en}")
+        }
+    }
+}
+
 pub(super) fn render_usage_group_card(
     ui: &mut egui::Ui,
     group: &UsageGroupView,
     card_width: f32,
+    lang: Lang,
     pal: &ThemePalette,
 ) {
     show_glass_pod(ui, pal, 13, Margin::symmetric(13, 9), |ui| {
@@ -825,13 +863,31 @@ pub(super) fn render_usage_group_card(
         ui.set_max_width(card_width);
         ui.spacing_mut().item_spacing.y = 4.0;
         ui.vertical(|ui| {
-            ui.label(semibold_text(&group.title, 12.3, pal.text));
+            ui.label(semibold_text(
+                localize_group_title(&group.title, lang),
+                12.3,
+                pal.text,
+            ));
 
             if let Some(weekly) = &group.weekly {
-                render_limit_window_row(ui, card_width, "Неделя", weekly, pal);
+                render_limit_window_row(
+                    ui,
+                    card_width,
+                    tr(lang, "Неделя", "Weekly"),
+                    weekly,
+                    lang,
+                    pal,
+                );
             }
             if let Some(five_h) = &group.five_hour {
-                render_limit_window_row(ui, card_width, "5 часов", five_h, pal);
+                render_limit_window_row(
+                    ui,
+                    card_width,
+                    tr(lang, "5 часов", "5-hour"),
+                    five_h,
+                    lang,
+                    pal,
+                );
             }
         });
     });
@@ -845,6 +901,7 @@ pub(super) fn render_limit_window_row(
     row_width: f32,
     title: &str,
     win: &WindowLimitView,
+    lang: Lang,
     pal: &ThemePalette,
 ) {
     let ring_color = if win.percentage >= 60 {
@@ -863,7 +920,7 @@ pub(super) fn render_limit_window_row(
             if win.percentage < 100 {
                 if let Some(reset) = &win.reset_label {
                     ui.label(
-                        RichText::new(format!("• сброс {reset}"))
+                        RichText::new(localize_reset_label(reset, lang))
                             .size(11.0)
                             .color(pal.muted),
                     );
@@ -967,14 +1024,25 @@ pub(super) enum WindowAction {
 
 /// Кнопки окна в стиле Windows 11: свернуть, развернуть/восстановить, закрыть.
 /// Рисуются справа налево (вызывать в layout right_to_left).
-pub(super) fn caption_buttons(ui: &mut egui::Ui, pal: &ThemePalette) -> Option<WindowAction> {
+pub(super) fn caption_buttons(
+    ui: &mut egui::Ui,
+    lang: Lang,
+    pal: &ThemePalette,
+) -> Option<WindowAction> {
     let maximized = ui.input(|i| i.viewport().maximized).unwrap_or(false);
     let focused = ui.input(|i| i.viewport().focused).unwrap_or(true);
     let mut action = None;
     let buttons = [
-        (WindowAction::Close, "Закрыть (в трей)"),
-        (WindowAction::Maximize, if maximized { "Восстановить" } else { "Развернуть" }),
-        (WindowAction::Minimize, "Свернуть (в трей)"),
+        (WindowAction::Close, tr(lang, "Закрыть (в трей)", "Close (to tray)")),
+        (
+            WindowAction::Maximize,
+            if maximized {
+                tr(lang, "Восстановить", "Restore")
+            } else {
+                tr(lang, "Развернуть", "Maximize")
+            },
+        ),
+        (WindowAction::Minimize, tr(lang, "Свернуть (в трей)", "Minimize (to tray)")),
     ];
     for (kind, tip) in buttons {
         let (rect, resp) = ui.allocate_exact_size(Vec2::new(42.0, 30.0), egui::Sense::click());
@@ -1035,6 +1103,7 @@ pub(super) fn render_process_row(
     ui: &mut egui::Ui,
     name: &str,
     proxy: Option<&str>,
+    lang: Lang,
     pal: &ThemePalette,
 ) -> bool {
     let confirm_id = ui.id().with(("kill_confirm", name));
@@ -1055,9 +1124,9 @@ pub(super) fn render_process_row(
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let (r, resp) = ui.allocate_exact_size(Vec2::splat(18.0), egui::Sense::click());
                 let resp = resp.on_hover_text(if armed {
-                    "Нажмите ещё раз, чтобы завершить"
+                    tr(lang, "Нажмите ещё раз, чтобы завершить", "Click again to stop")
                 } else {
-                    "Завершить процесс"
+                    tr(lang, "Завершить процесс", "Stop process")
                 });
                 let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered() || armed, 0.12);
                 let painter = ui.painter();
@@ -1092,7 +1161,11 @@ pub(super) fn render_process_row(
                 .trim_start_matches("socks5://");
             ui.horizontal(|ui| {
                 ui.add_space(16.0);
-                ui.label(RichText::new(format!("прокси: {short}")).size(10.5).color(pal.proxy_fg));
+                ui.label(
+                    RichText::new(format!("{}: {short}", tr(lang, "прокси", "proxy")))
+                        .size(10.5)
+                        .color(pal.proxy_fg),
+                );
             });
         }
     });

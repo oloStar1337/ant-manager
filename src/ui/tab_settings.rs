@@ -4,12 +4,15 @@ use super::*;
 
 impl AntManagerApp {
     pub(super) fn render_settings_tab(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, pal: &ThemePalette) {
-        ui.label(semibold_text("Настройки", 24.0, pal.text));
+        let lang = self.lang();
+        ui.label(semibold_text(tr(lang, "Настройки", "Settings"), 24.0, pal.text));
         ui.add_space(2.0);
         ui.label(
-            RichText::new(
+            RichText::new(tr(
+                lang,
                 "Оформление фона, автозапуск, сторож патчей и автосмена аккаунта.",
-            )
+                "Background appearance, autostart, patch watchdog, and account auto-switch.",
+            ))
             .size(12.5)
             .color(pal.text_secondary),
         );
@@ -23,20 +26,47 @@ impl AntManagerApp {
 
                 show_glass_card(ui, ctx, pal, false, |ui| {
                     ui.set_width((col_max - 36.0).max(320.0));
-                    ui.label(semibold_text("Оформление", 15.0, pal.text));
+                    ui.label(semibold_text(tr(lang, "Оформление", "Appearance"), 15.0, pal.text));
                     ui.add_space(12.0);
 
                     ui.horizontal_wrapped(|ui| {
                         ui.label(
-                            RichText::new("Анимация волн:")
+                            RichText::new(tr(lang, "Язык интерфейса:", "Interface language:"))
+                                .size(13.0)
+                                .color(pal.text_secondary),
+                        );
+                        ui.add_space(4.0);
+                        let cur_lang = self.config.language.trim().to_ascii_lowercase();
+                        for (key, label) in [
+                            ("auto", tr(lang, "Авто", "Auto")),
+                            ("ru", "Русский"),
+                            ("en", "English"),
+                        ] {
+                            let selected = match key {
+                                "auto" => cur_lang != "ru" && cur_lang != "en",
+                                other => cur_lang == other,
+                            };
+                            if render_choice_chip(ui, label, selected, pal).clicked() && !selected {
+                                self.config.language = key.to_string();
+                                let _ = save_config(&self.config);
+                                ctx.request_repaint();
+                            }
+                        }
+                    });
+
+                    ui.add_space(10.0);
+
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(
+                            RichText::new(tr(lang, "Анимация волн:", "Wave animation:"))
                                 .size(13.0)
                                 .color(pal.text_secondary),
                         );
                         ui.add_space(4.0);
                         for (key, label) in [
-                            ("off", "Выкл"),
-                            ("calm", "Спокойная"),
-                            ("lively", "Живая"),
+                            ("off", tr(lang, "Выкл", "Off")),
+                            ("calm", tr(lang, "Спокойная", "Calm")),
+                            ("lively", tr(lang, "Живая", "Lively")),
                         ] {
                             let selected = self.config.wave_animation == key;
                             if render_choice_chip(ui, label, selected, pal).clicked() && !selected {
@@ -51,16 +81,16 @@ impl AntManagerApp {
 
                     ui.horizontal_wrapped(|ui| {
                         ui.label(
-                            RichText::new("Палитра фона:")
+                            RichText::new(tr(lang, "Палитра фона:", "Background palette:"))
                                 .size(13.0)
                                 .color(pal.text_secondary),
                         );
                         ui.add_space(4.0);
                         for (key, label) in [
                             ("tahoe", "Tahoe"),
-                            ("aurora", "Аврора"),
-                            ("sunset", "Закат"),
-                            ("ocean", "Океан"),
+                            ("aurora", tr(lang, "Аврора", "Aurora")),
+                            ("sunset", tr(lang, "Закат", "Sunset")),
+                            ("ocean", tr(lang, "Океан", "Ocean")),
                         ] {
                             let selected = self.config.wave_palette == key;
                             if render_choice_chip(ui, label, selected, pal).clicked() && !selected {
@@ -76,7 +106,7 @@ impl AntManagerApp {
 
                 show_glass_card(ui, ctx, pal, false, |ui| {
                     ui.set_width((col_max - 36.0).max(320.0));
-                    ui.label(semibold_text("Система", 15.0, pal.text));
+                    ui.label(semibold_text(tr(lang, "Система", "System"), 15.0, pal.text));
                     ui.add_space(12.0);
 
                     let mut auto = self.autostart_enabled;
@@ -87,9 +117,9 @@ impl AntManagerApp {
                                     self.autostart_enabled = auto;
                                     self.show_toast(
                                         if auto {
-                                            "Автозапуск включён"
+                                            tr(lang, "Автозапуск включён", "Autostart enabled")
                                         } else {
-                                            "Автозапуск отключён"
+                                            tr(lang, "Автозапуск отключён", "Autostart disabled")
                                         },
                                         false,
                                     );
@@ -98,9 +128,13 @@ impl AntManagerApp {
                             }
                         }
                         ui.label(
-                            RichText::new("Запускать вместе с Windows")
-                                .size(13.5)
-                                .color(pal.text),
+                            RichText::new(tr(
+                                lang,
+                                "Запускать вместе с Windows",
+                                "Run with Windows",
+                            ))
+                            .size(13.5)
+                            .color(pal.text),
                         );
                     });
 
@@ -118,9 +152,13 @@ impl AntManagerApp {
                             }
                         }
                         ui.label(
-                            RichText::new("Автопроверка патчей (сторож)")
-                                .size(13.5)
-                                .color(pal.text),
+                            RichText::new(tr(
+                                lang,
+                                "Автопроверка патчей (сторож)",
+                                "Patch auto-check (watchdog)",
+                            ))
+                            .size(13.5)
+                            .color(pal.text),
                         );
                     });
                     ui.add_space(4.0);
@@ -134,10 +172,12 @@ impl AntManagerApp {
                         .show(ui, |ui| {
                             ui.add(
                                 egui::Label::new(
-                                    RichText::new(
+                                    RichText::new(tr(
+                                        lang,
                                         "Проверяет компоненты при старте и раз в 30 минут, \
                                          чтобы заметить слетевший после обновления Antigravity патч.",
-                                    )
+                                        "Checks components on startup and every 30 minutes to detect patches reset by an Antigravity update.",
+                                    ))
                                     .size(11.5)
                                     .color(pal.muted),
                                 )
@@ -155,9 +195,13 @@ impl AntManagerApp {
                                 let _ = save_config(&self.config);
                             }
                             ui.label(
-                                RichText::new("Перепатчивать автоматически, когда Antigravity закрыт")
-                                    .size(12.5)
-                                    .color(pal.text_secondary),
+                                RichText::new(tr(
+                                    lang,
+                                    "Перепатчивать автоматически, когда Antigravity закрыт",
+                                    "Auto-repatch when Antigravity is closed",
+                                ))
+                                .size(12.5)
+                                .color(pal.text_secondary),
                             );
                         });
                     }
@@ -172,11 +216,17 @@ impl AntManagerApp {
                             self.set_auto_switch(ctx, auto_switch);
                         }
                         ui.label(
-                            RichText::new("Автосмена аккаунта при упоре в лимит")
+                            RichText::new(tr(
+                                lang,
+                                "Автосмена аккаунта при упоре в лимит",
+                                "Auto-switch account when quota runs low",
+                            ))
                                 .size(13.5)
                                 .color(pal.text),
                         );
                     });
+                    let threshold = self.config.auto_switch_threshold_pct.min(50);
+                    let min_cand = min_candidate_pct(threshold);
                     ui.add_space(4.0);
                     egui::Frame::NONE
                         .inner_margin(Margin {
@@ -188,12 +238,20 @@ impl AntManagerApp {
                         .show(ui, |ui| {
                             ui.add(
                                 egui::Label::new(
-                                    RichText::new(format!(
-                                        "Когда лимит активного аккаунта заканчивается, запущенный \
-                                         клиент переключается на аккаунт с запасом (от \
-                                         {MIN_CANDIDATE_PCT}%) и без исчерпанных отслеживаемых \
-                                         моделей. Квоты проверяются каждые 3 минуты."
-                                    ))
+                                    RichText::new(match lang {
+                                        Lang::Ru => format!(
+                                            "Когда квота активного аккаунта падает до {threshold}% \
+                                             или ниже, запущенный клиент переключается на аккаунт с \
+                                             запасом от {min_cand}% и без просадки по отслеживаемым \
+                                             моделям. Квоты проверяются каждые 3 минуты."
+                                        ),
+                                        Lang::En => format!(
+                                            "When active quota drops to {threshold}% or below, the \
+                                             running client switches to an eligible account with ≥ \
+                                             {min_cand}% remaining and no depleted watched models. \
+                                             Quotas refresh every 3 minutes."
+                                        ),
+                                    })
                                     .size(11.5)
                                     .color(pal.muted),
                                 )
@@ -206,21 +264,44 @@ impl AntManagerApp {
                         ui.horizontal(|ui| {
                             ui.add_space(48.0);
                             ui.label(
-                                RichText::new("Следить за:")
+                                RichText::new(tr(lang, "Следить за:", "Watch models:"))
                                     .size(12.5)
                                     .color(pal.text_secondary),
                             );
                             ui.add_space(4.0);
                             for (key, label) in [
                                 ("gemini", "Gemini"),
-                                ("claude", "Claude и GPT"),
-                                ("all", "Все модели"),
+                                ("claude", tr(lang, "Claude и GPT", "Claude & GPT")),
+                                ("all", tr(lang, "Все модели", "All models")),
                             ] {
                                 let selected = self.config.auto_switch_watch == key;
                                 if render_choice_chip(ui, label, selected, pal).clicked()
                                     && !selected
                                 {
                                     self.config.auto_switch_watch = key.to_string();
+                                    let _ = save_config(&self.config);
+                                    self.auto_switch_notified.clear();
+                                }
+                            }
+                        });
+
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            ui.add_space(48.0);
+                            ui.label(
+                                RichText::new(tr(lang, "Порог смены:", "Switch threshold:"))
+                                    .size(12.5)
+                                    .color(pal.text_secondary),
+                            );
+                            ui.add_space(4.0);
+                            let current_pct = self.config.auto_switch_threshold_pct.min(50);
+                            for pct in [1u8, 5, 10, 15, 20] {
+                                let label = format!("{pct}%");
+                                let selected = current_pct == pct;
+                                if render_choice_chip(ui, &label, selected, pal).clicked()
+                                    && !selected
+                                {
+                                    self.config.auto_switch_threshold_pct = pct;
                                     let _ = save_config(&self.config);
                                     self.auto_switch_notified.clear();
                                 }
@@ -256,18 +337,28 @@ impl AntManagerApp {
                             })
                             .show(ui, |ui| {
                                 ui.label(
-                                    RichText::new(format!(
-                                        "Аккаунты для автосмены ({included} из {}):",
-                                        accounts.len()
-                                    ))
+                                    RichText::new(match lang {
+                                        Lang::Ru => format!(
+                                            "Аккаунты для автосмены ({included} из {}):",
+                                            accounts.len()
+                                        ),
+                                        Lang::En => format!(
+                                            "Accounts included in auto-switch ({included} of {}):",
+                                            accounts.len()
+                                        ),
+                                    })
                                     .size(12.5)
                                     .color(pal.text_secondary),
                                 );
                                 if accounts.is_empty() {
                                     ui.label(
-                                        RichText::new("Сначала добавьте аккаунты.")
-                                            .size(11.5)
-                                            .color(pal.muted),
+                                        RichText::new(tr(
+                                            lang,
+                                            "Сначала добавьте аккаунты.",
+                                            "Add accounts first.",
+                                        ))
+                                        .size(11.5)
+                                        .color(pal.muted),
                                     );
                                 }
                                 ui.add_space(4.0);
@@ -299,9 +390,11 @@ impl AntManagerApp {
                                 if included < 2 && accounts.len() >= 2 {
                                     ui.add_space(2.0);
                                     ui.label(
-                                        RichText::new(
+                                        RichText::new(tr(
+                                            lang,
                                             "Для автосмены нужно отметить хотя бы два аккаунта.",
-                                        )
+                                            "Select at least two accounts for auto-switch.",
+                                        ))
                                         .size(11.5)
                                         .color(pal.warn_fg),
                                     );
@@ -314,14 +407,21 @@ impl AntManagerApp {
                                 ui.set_width((col_max - 64.0).max(240.0));
                                 ui.horizontal(|ui| {
                                     ui.label(semibold_text(
-                                        "Журнал автосмен",
+                                        tr(lang, "Журнал автосмен", "Auto-switch history"),
                                         12.5,
                                         pal.text,
                                     ));
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
-                                            if ghost_button(ui, "Очистить", true, pal).clicked() {
+                                            if ghost_button(
+                                                ui,
+                                                tr(lang, "Очистить", "Clear"),
+                                                true,
+                                                pal,
+                                            )
+                                            .clicked()
+                                            {
                                                 self.auto_switch_history.clear();
                                                 save_auto_switch_history(&self.auto_switch_history);
                                             }

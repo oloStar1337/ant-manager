@@ -26,10 +26,11 @@ impl AntManagerApp {
                             .iter()
                             .any(|t| t.status == PatchStatus::Unpatched)
                     });
+                    let lang = self.lang();
                     for (tab, label) in [
-                        (NavTab::Accounts, "Аккаунты"),
-                        (NavTab::Patcher, "Патчер"),
-                        (NavTab::Settings, "Настройки"),
+                        (NavTab::Accounts, tr(lang, "Аккаунты", "Accounts")),
+                        (NavTab::Patcher, tr(lang, "Патчер", "Patcher")),
+                        (NavTab::Settings, tr(lang, "Настройки", "Settings")),
                     ] {
                         let selected = self.tab == tab;
                         let (clicked, item_rect) =
@@ -78,7 +79,7 @@ impl AntManagerApp {
                                 show_glass_pod(ui, pal, 18, Margin::same(3), |ui| {
                                     let w = (sidebar_width - 8.0).max(120.0);
                                     if let Some(dark) =
-                                        theme_slider(ui, w, self.config.dark_mode, pal)
+                                        theme_slider(ui, w, self.config.dark_mode, lang, pal)
                                     {
                                         self.set_dark_mode(ctx, dark);
                                     }
@@ -118,20 +119,28 @@ impl AntManagerApp {
                             |ui| {
                                 show_glass_pod(ui, pal, 14, Margin::same(12), |ui| {
                                     ui.set_width((sidebar_width - 26.0).max(120.0));
-                                    ui.label(semibold_text("ПРОЦЕССЫ", 10.5, pal.muted));
+                                    ui.label(semibold_text(
+                                        tr(lang, "ПРОЦЕССЫ", "PROCESSES"),
+                                        10.5,
+                                        pal.muted,
+                                    ));
                                     ui.add_space(6.0);
                                     if running.is_empty() {
                                         ui.label(
-                                            RichText::new("Ничего не запущено")
-                                                .size(11.5)
-                                                .color(pal.muted),
+                                            RichText::new(tr(
+                                                lang,
+                                                "Ничего не запущено",
+                                                "Nothing running",
+                                            ))
+                                            .size(11.5)
+                                            .color(pal.muted),
                                         );
                                     }
                                     for (i, (target, name, proxy)) in running.iter().enumerate() {
                                         if i > 0 {
                                             ui.add_space(4.0);
                                         }
-                                        if render_process_row(ui, name, proxy.as_deref(), pal) {
+                                        if render_process_row(ui, name, proxy.as_deref(), lang, pal) {
                                             self.spawn_stop_client(ctx, *target, name);
                                         }
                                     }

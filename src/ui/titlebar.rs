@@ -38,9 +38,10 @@ impl AntManagerApp {
             painter.galley(Pos2::new(x, cy - sh.y * 0.5), sub, pal.muted);
 
             // Справа — кнопки окна.
+            let lang = self.lang();
             inner.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                if let Some(action) = caption_buttons(ui, pal) {
+                if let Some(action) = caption_buttons(ui, lang, pal) {
                     self.window_action(ctx, action);
                 }
             });

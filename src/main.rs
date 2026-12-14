@@ -4,6 +4,7 @@ mod config;
 mod crash;
 mod crypto;
 mod db;
+mod i18n;
 mod lens;
 mod oauth;
 mod patcher;

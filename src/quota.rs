@@ -663,15 +663,16 @@ pub enum ModelFamily {
 }
 
 impl ModelFamily {
-    pub fn label(self) -> &'static str {
+    pub fn label_for(self, lang: crate::i18n::Lang) -> &'static str {
         match self {
             ModelFamily::Gemini => "Gemini",
-            ModelFamily::ClaudeGpt => "Claude и GPT",
+            ModelFamily::ClaudeGpt => crate::i18n::tr(lang, "Claude и GPT", "Claude & GPT"),
         }
     }
 }
 
-/// Лимит считается исчерпанным при остатке не больше этого процента.
+/// Порог исчерпания по умолчанию в старых юнит-тестах.
+#[cfg(test)]
 pub const EXHAUSTED_PCT: u8 = 1;
 /// Минимальный остаток, при котором аккаунт годится как замена.
 pub const MIN_CANDIDATE_PCT: u8 = 10;
@@ -743,15 +744,23 @@ pub fn family_remaining(quota: &AccountQuota, now: DateTime<Utc>) -> HashMap<Mod
     out
 }
 
-/// Исчерпанные семейства среди отслеживаемых (`watch` пустой = все).
+/// Минимальный запас квоты у кандидата: порог + 10% (но не ниже `MIN_CANDIDATE_PCT`),
+/// чтобы не переключаться на аккаунт, который сразу снова пробьёт порог.
+pub fn min_candidate_pct(threshold_pct: u8) -> u8 {
+    threshold_pct.saturating_add(10).min(100).max(MIN_CANDIDATE_PCT)
+}
+
+/// Исчерпанные семейства среди отслеживаемых (`watch` пустой = все),
+/// остаток которых не превышает `threshold_pct`.
 pub fn exhausted_families(
     quota: &AccountQuota,
     watch: &[ModelFamily],
+    threshold_pct: u8,
     now: DateTime<Utc>,
 ) -> Vec<ModelFamily> {
     let mut v: Vec<ModelFamily> = family_remaining(quota, now)
         .into_iter()
-        .filter(|(f, pct)| (watch.is_empty() || watch.contains(f)) && *pct <= EXHAUSTED_PCT)
+        .filter(|(f, pct)| (watch.is_empty() || watch.contains(f)) && *pct <= threshold_pct)
         .map(|(f, _)| f)
         .collect();
     v.sort_by_key(|f| *f as u8);
@@ -759,25 +768,27 @@ pub fn exhausted_families(
 }
 
 /// Оценка кандидата: сумма остатков по нужным семействам, если по каждому
-/// осталось не меньше `MIN_CANDIDATE_PCT` и среди отслеживаемых семейств `watch`
-/// нет уже исчерпанных (`<= EXHAUSTED_PCT`, чтобы не было пинг-понга); иначе `None`.
+/// осталось не меньше `min_candidate_pct(threshold_pct)` и среди отслеживаемых
+/// семейств `watch` нет уже достигших `threshold_pct` (чтобы не было пинг-понга).
 pub fn candidate_score(
     quota: &AccountQuota,
     needed: &[ModelFamily],
     watch: &[ModelFamily],
+    threshold_pct: u8,
     now: DateTime<Utc>,
 ) -> Option<u32> {
     if quota.is_forbidden || needed.is_empty() {
         return None;
     }
-    if !exhausted_families(quota, watch, now).is_empty() {
+    if !exhausted_families(quota, watch, threshold_pct, now).is_empty() {
         return None;
     }
+    let min_cand = min_candidate_pct(threshold_pct);
     let rem = family_remaining(quota, now);
     let mut score = 0u32;
     for f in needed {
         let pct = *rem.get(f)?;
-        if pct < MIN_CANDIDATE_PCT {
+        if pct < min_cand {
             return None;
         }
         score += pct as u32;
@@ -939,8 +950,11 @@ mod tests {
     fn detects_exhausted_family_by_min_window() {
         let now = Utc::now();
         let q = quota_with((0.9, 0.0), (1.0, 1.0));
-        assert_eq!(exhausted_families(&q, &[], now), vec![ModelFamily::Gemini]);
-        assert!(exhausted_families(&q, &[ModelFamily::ClaudeGpt], now).is_empty());
+        assert_eq!(
+            exhausted_families(&q, &[], EXHAUSTED_PCT, now),
+            vec![ModelFamily::Gemini]
+        );
+        assert!(exhausted_families(&q, &[ModelFamily::ClaudeGpt], EXHAUSTED_PCT, now).is_empty());
     }
 
     #[test]
@@ -948,7 +962,7 @@ mod tests {
         let now = Utc::now();
         let mut q = quota_with((1.0, 0.0), (1.0, 1.0));
         q.quota_groups[0].buckets[1].reset_time = "2000-01-01T00:00:00Z".into();
-        assert!(exhausted_families(&q, &[], now).is_empty());
+        assert!(exhausted_families(&q, &[], EXHAUSTED_PCT, now).is_empty());
     }
 
     #[test]
@@ -956,9 +970,18 @@ mod tests {
         let now = Utc::now();
         let good = quota_with((0.5, 0.8), (0.05, 0.05));
         let bad = quota_with((0.05, 0.8), (1.0, 1.0));
-        assert_eq!(candidate_score(&good, &[ModelFamily::Gemini], &[], now), Some(50));
-        assert_eq!(candidate_score(&bad, &[ModelFamily::Gemini], &[], now), None);
-        assert_eq!(candidate_score(&good, &[ModelFamily::ClaudeGpt], &[], now), None);
+        assert_eq!(
+            candidate_score(&good, &[ModelFamily::Gemini], &[], EXHAUSTED_PCT, now),
+            Some(50)
+        );
+        assert_eq!(
+            candidate_score(&bad, &[ModelFamily::Gemini], &[], EXHAUSTED_PCT, now),
+            None
+        );
+        assert_eq!(
+            candidate_score(&good, &[ModelFamily::ClaudeGpt], &[], EXHAUSTED_PCT, now),
+            None
+        );
     }
 
     #[test]
@@ -966,19 +989,66 @@ mod tests {
         let now = Utc::now();
         // Кандидат с Gemini 95%, но Claude 0%
         let split = quota_with((0.95, 0.95), (0.0, 1.0));
-        assert_eq!(candidate_score(&split, &[ModelFamily::Gemini], &[], now), None);
         assert_eq!(
-            candidate_score(&split, &[ModelFamily::Gemini], &[ModelFamily::Gemini], now),
+            candidate_score(&split, &[ModelFamily::Gemini], &[], EXHAUSTED_PCT, now),
+            None
+        );
+        assert_eq!(
+            candidate_score(
+                &split,
+                &[ModelFamily::Gemini],
+                &[ModelFamily::Gemini],
+                EXHAUSTED_PCT,
+                now
+            ),
             Some(95)
         );
 
         // Ограниченная подписка только с Gemini 90% (без Claude) не блокируется при watch = all
         let mut gem_only = quota_with((0.90, 0.95), (1.0, 1.0));
         gem_only.quota_groups.truncate(1);
-        gem_only.models.retain(|k, _| k.to_ascii_lowercase().contains("gemini"));
+        gem_only
+            .models
+            .retain(|k, _| k.to_ascii_lowercase().contains("gemini"));
         assert_eq!(
-            candidate_score(&gem_only, &[ModelFamily::Gemini], &[], now),
+            candidate_score(&gem_only, &[ModelFamily::Gemini], &[], EXHAUSTED_PCT, now),
             Some(90)
+        );
+    }
+
+    #[test]
+    fn custom_threshold_triggers_and_enforces_candidate_buffer() {
+        let now = Utc::now();
+        let at_5 = quota_with((0.05, 0.9), (1.0, 1.0));
+        let at_6 = quota_with((0.06, 0.9), (1.0, 1.0));
+        assert_eq!(
+            exhausted_families(&at_5, &[ModelFamily::Gemini], 5, now),
+            vec![ModelFamily::Gemini]
+        );
+        assert!(exhausted_families(&at_6, &[ModelFamily::Gemini], 5, now).is_empty());
+
+        // При пороге 5% кандидат должен иметь >= 15% (threshold + 10%)
+        let borderline = quota_with((0.14, 0.9), (1.0, 1.0));
+        let strong = quota_with((0.15, 0.9), (1.0, 1.0));
+        assert_eq!(
+            candidate_score(&borderline, &[ModelFamily::Gemini], &[ModelFamily::Gemini], 5, now),
+            None
+        );
+        assert_eq!(
+            candidate_score(&strong, &[ModelFamily::Gemini], &[ModelFamily::Gemini], 5, now),
+            Some(15)
+        );
+
+        // При пороге 15% кандидат должен иметь >= 25%
+        let at_24 = quota_with((0.24, 0.9), (1.0, 1.0));
+        let at_25 = quota_with((0.25, 0.9), (1.0, 1.0));
+        assert_eq!(
+            candidate_score(&at_24, &[ModelFamily::Gemini], &[ModelFamily::Gemini], 15, now),
+            None
+        );
+        assert_eq!(
+            candidate_score(&at_25, &[ModelFamily::Gemini], &[ModelFamily::Gemini], 15, now),
+            Some(25)
         );
     }
 }

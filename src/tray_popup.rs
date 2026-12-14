@@ -885,10 +885,12 @@ unsafe fn paint_popup(hwnd: Hwnd, state: &PopupState) {
         );
     };
 
+    let lang = state.snap.lang;
+
     // 1. Показать окно
     draw_text(
         mem_dc,
-        "Показать окно",
+        crate::i18n::tr(lang, "Показать окно", "Show Window"),
         WinRect {
             left: layout.show_rect.left + gutter_w + s(2),
             top: layout.show_rect.top,
@@ -904,7 +906,7 @@ unsafe fn paint_popup(hwnd: Hwnd, state: &PopupState) {
         SelectObject(mem_dc, font_reg);
         draw_text(
             mem_dc,
-            "Нет аккаунтов",
+            crate::i18n::tr(lang, "Нет аккаунтов", "No accounts"),
             nr,
             pal.muted,
             DT_CENTER | DT_VCENTER | DT_SINGLELINE,
@@ -971,9 +973,9 @@ unsafe fn paint_popup(hwnd: Hwnd, state: &PopupState) {
     draw_text(
         mem_dc,
         if state.snap.busy {
-            "Обновить квоты…"
+            crate::i18n::tr(lang, "Обновить квоты…", "Refreshing quotas…")
         } else {
-            "Обновить квоты"
+            crate::i18n::tr(lang, "Обновить квоты", "Refresh Quotas")
         },
         WinRect {
             left: layout.refresh_rect.left + gutter_w + s(2),
@@ -992,7 +994,7 @@ unsafe fn paint_popup(hwnd: Hwnd, state: &PopupState) {
     SelectObject(mem_dc, font_reg);
     draw_text(
         mem_dc,
-        "Автосмена при лимите",
+        crate::i18n::tr(lang, "Автосмена при лимите", "Auto-switch on limit"),
         WinRect {
             left: layout.autoswitch_rect.left + gutter_w + s(2),
             top: layout.autoswitch_rect.top,
@@ -1010,7 +1012,7 @@ unsafe fn paint_popup(hwnd: Hwnd, state: &PopupState) {
     SelectObject(mem_dc, font_reg);
     draw_text(
         mem_dc,
-        "Запускать с Windows",
+        crate::i18n::tr(lang, "Запускать с Windows", "Run with Windows"),
         WinRect {
             left: layout.autostart_rect.left + gutter_w + s(2),
             top: layout.autostart_rect.top,
@@ -1025,7 +1027,7 @@ unsafe fn paint_popup(hwnd: Hwnd, state: &PopupState) {
     let quit_hov = state.hover == Some(HitId::Quit);
     draw_text(
         mem_dc,
-        "Выход",
+        crate::i18n::tr(lang, "Выход", "Exit"),
         WinRect {
             left: layout.quit_rect.left + gutter_w + s(2),
             top: layout.quit_rect.top,
@@ -1305,6 +1307,7 @@ mod tests {
             auto_switch: false,
             busy: false,
             dark_mode: true,
+            lang: crate::i18n::Lang::Ru,
         };
         let layout = compute_layout(&snap, 96);
         assert_eq!(layout.width, LOGICAL_WIDTH);

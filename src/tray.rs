@@ -55,6 +55,7 @@ pub struct TraySnapshot {
     /// Идёт операция с аккаунтом: пункты переключения недоступны.
     pub busy: bool,
     pub dark_mode: bool,
+    pub lang: crate::i18n::Lang,
 }
 
 /// Клиенты в порядке пунктов меню (и индексов `TraySnapshot::active`).

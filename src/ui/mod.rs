@@ -20,6 +20,7 @@ use crate::db::{
     delete_account, export_accounts_to_file, import_accounts_from_file, list_accounts,
     update_account_proxy, upsert_google_account, AccountQuota, AccountRecord,
 };
+use crate::i18n::{tr, Lang};
 use crate::oauth::start_google_oauth_login;
 use crate::patcher::{
     patch_target, restore_target, scan_targets, PatchActionResult, PatchScanResult, PatchStatus,
@@ -27,7 +28,7 @@ use crate::patcher::{
 };
 use crate::quota::{
     account_overall_quota, build_usage_groups, candidate_score, classify_subscription,
-    exhausted_families, family_remaining, fetch_account_quota, ModelFamily, MIN_CANDIDATE_PCT,
+    exhausted_families, family_remaining, fetch_account_quota, min_candidate_pct, ModelFamily,
     UsageGroupView, WindowLimitView,
 };
 use crate::runtime::{
@@ -568,6 +569,10 @@ impl AntManagerApp {
         app
     }
 
+    pub(super) fn lang(&self) -> Lang {
+        Lang::from_config(&self.config.language)
+    }
+
     /// Подключить приёмник команд от трея (вызывается из main после создания окна).
     pub fn attach_tray(&mut self, rx: Receiver<crate::tray::TrayCommand>) {
         self.tray_rx = Some(rx);
@@ -591,20 +596,30 @@ impl AntManagerApp {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
                 TrayCommand::Switch { account_id, target } => {
+                    let lang = self.lang();
                     if self.busy_account_id.is_some() {
-                        self.show_toast("Подождите: предыдущая операция ещё идёт", true);
+                        self.show_toast(
+                            tr(
+                                lang,
+                                "Подождите: предыдущая операция ещё идёт",
+                                "Please wait: previous operation still in progress",
+                            ),
+                            true,
+                        );
                     } else if let Some(acc) =
                         self.accounts.iter().find(|a| a.id == account_id).cloned()
                     {
-                        self.show_toast(
-                            format!("Переключаю {} на {}…", target.label(), acc.email),
-                            false,
-                        );
+                        let msg = match lang {
+                            Lang::Ru => format!("Переключаю {} на {}…", target.label(), acc.email),
+                            Lang::En => format!("Switching {} to {}…", target.label(), acc.email),
+                        };
+                        self.show_toast(msg, false);
                         self.spawn_switch_account(ctx, acc, target);
                     }
                 }
                 TrayCommand::RefreshQuotas => {
-                    self.show_toast("Обновляю квоты…", false);
+                    let lang = self.lang();
+                    self.show_toast(tr(lang, "Обновляю квоты…", "Refreshing quotas…"), false);
                     self.spawn_fetch_all_quotas(ctx);
                 }
                 TrayCommand::ToggleAutoSwitch => {
@@ -613,14 +628,15 @@ impl AntManagerApp {
                 }
                 TrayCommand::ToggleAutostart => {
                     let want = !self.autostart_enabled;
+                    let lang = self.lang();
                     match set_autostart_enabled(want) {
                         Ok(_) => {
                             self.autostart_enabled = want;
                             self.show_toast(
                                 if want {
-                                    "Автозапуск включён"
+                                    tr(lang, "Автозапуск включён", "Autostart enabled")
                                 } else {
-                                    "Автозапуск отключён"
+                                    tr(lang, "Автозапуск отключён", "Autostart disabled")
                                 },
                                 false,
                             );
@@ -667,6 +683,7 @@ impl AntManagerApp {
             auto_switch: self.config.auto_switch_enabled,
             busy: self.busy_account_id.is_some(),
             dark_mode: self.config.dark_mode,
+            lang: self.lang(),
         });
 
         // Крестик окна прячет его в трей, а не закрывает приложение (пока не
@@ -860,13 +877,20 @@ impl AntManagerApp {
     fn set_auto_switch(&mut self, ctx: &egui::Context, on: bool) {
         self.config.auto_switch_enabled = on;
         let _ = save_config(&self.config);
+        let lang = self.lang();
         if on {
             // Сразу обновить квоты, чтобы решение было по свежим данным
             self.last_auto_quota_refresh = Instant::now();
             self.spawn_fetch_all_quotas(ctx);
-            self.show_toast("Автосмена аккаунта включена", false);
+            self.show_toast(
+                tr(lang, "Автосмена аккаунта включена", "Auto-switch enabled"),
+                false,
+            );
         } else {
-            self.show_toast("Автосмена аккаунта отключена", false);
+            self.show_toast(
+                tr(lang, "Автосмена аккаунта отключена", "Auto-switch disabled"),
+                false,
+            );
         }
     }
 
@@ -945,11 +969,18 @@ impl AntManagerApp {
         let accounts = self.accounts.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
+        let lang = self.lang();
         let name = name.to_owned();
         std::thread::spawn(move || {
             let result = crate::runtime::stop_client(target);
             let (text, is_error) = match result {
-                Ok(()) => (format!("{name} завершён"), false),
+                Ok(()) => (
+                    match lang {
+                        Lang::Ru => format!("{name} завершён"),
+                        Lang::En => format!("{name} stopped"),
+                    },
+                    false,
+                ),
                 Err(e) => (e, true),
             };
             let _ = tx.send(BgEvent::OperationToast {
@@ -983,7 +1014,15 @@ impl AntManagerApp {
         let flag = Arc::new(AtomicBool::new(false));
         self.oauth_in_progress = true;
         self.oauth_cancel_flag = Some(flag.clone());
-        self.show_toast("Открыт браузер для входа в Google...", false);
+        let lang = self.lang();
+        self.show_toast(
+            tr(
+                lang,
+                "Открыт браузер для входа в Google...",
+                "Opened browser for Google sign-in...",
+            ),
+            false,
+        );
 
         let tx = self.tx.clone();
         let ctx = ctx.clone();
@@ -1007,16 +1046,24 @@ impl AntManagerApp {
         }
         self.oauth_in_progress = false;
         self.oauth_cancel_flag = None;
-        self.show_toast("Ожидание входа отменено.", false);
+        let lang = self.lang();
+        self.show_toast(
+            tr(lang, "Ожидание входа отменено.", "Sign-in cancelled."),
+            false,
+        );
     }
 
     fn spawn_import_system(&mut self, ctx: &egui::Context) {
         let tx = self.tx.clone();
         let ctx = ctx.clone();
+        let lang = self.lang();
         std::thread::spawn(move || {
             let ev = match import_current_system_account() {
                 Ok(acc) => BgEvent::OperationToast {
-                    text: format!("Импортирован текущий аккаунт: {}", acc.email),
+                    text: match lang {
+                        Lang::Ru => format!("Импортирован текущий аккаунт: {}", acc.email),
+                        Lang::En => format!("Imported system account: {}", acc.email),
+                    },
                     is_error: false,
                     reload_accounts: true,
                 },
@@ -1235,8 +1282,10 @@ impl AntManagerApp {
                 continue;
             }
 
+            let threshold = self.config.auto_switch_threshold_pct.min(50);
+            let min_cand = min_candidate_pct(threshold);
             let key = format!("{}:{}", target.label(), active.id);
-            let exhausted = exhausted_families(quota, &watch, now);
+            let exhausted = exhausted_families(quota, &watch, threshold, now);
             if exhausted.is_empty() {
                 self.auto_switch_notified.remove(&key);
                 continue;
@@ -1245,7 +1294,7 @@ impl AntManagerApp {
             let from_email = active.email.clone();
             let families = exhausted
                 .iter()
-                .map(|f| f.label())
+                .map(|f| f.label_for(self.lang()))
                 .collect::<Vec<_>>()
                 .join(", ");
             let best = self
@@ -1261,7 +1310,7 @@ impl AntManagerApp {
                     if !cq_fresh {
                         return None;
                     }
-                    let score = candidate_score(cq, &exhausted, &watch, now)?;
+                    let score = candidate_score(cq, &exhausted, &watch, threshold, now)?;
                     Some((score, a))
                 })
                 .max_by_key(|(score, _)| *score)
@@ -1284,12 +1333,20 @@ impl AntManagerApp {
                     );
                     self.auto_switch_history.truncate(MAX_AUTO_SWITCH_HISTORY);
                     save_auto_switch_history(&self.auto_switch_history);
+                    let lang = self.lang();
                     self.show_toast(
-                        format!(
-                            "Лимит {families} у {from_email} исчерпан — переключаю {} на {}",
-                            target.label(),
-                            candidate.email
-                        ),
+                        match lang {
+                            Lang::Ru => format!(
+                                "Лимит {families} у {from_email} ≤ {threshold}% — переключаю {} на {}",
+                                target.label(),
+                                candidate.email
+                            ),
+                            Lang::En => format!(
+                                "{families} quota on {from_email} ≤ {threshold}% — switching {} to {}",
+                                target.label(),
+                                candidate.email
+                            ),
+                        },
                         false,
                     );
                     let relaunch = target != ClientTarget::Agy;
@@ -1298,20 +1355,36 @@ impl AntManagerApp {
                 }
                 None => {
                     if self.auto_switch_notified.insert(key) {
+                        let lang = self.lang();
                         let msg = if watch.is_empty() {
-                            format!(
-                                "Лимит {families} у {from_email} исчерпан, но у других \
-                                 аккаунтов тоже есть исчерпанные модели (от {MIN_CANDIDATE_PCT}% \
-                                 на всех нет) — если нужно следить только за одной моделью, \
-                                 выберите Gemini или Claude в Настройках"
-                            )
+                            match lang {
+                                Lang::Ru => format!(
+                                    "Лимит {families} у {from_email} ≤ {threshold}%, но у других \
+                                     аккаунтов тоже есть просевшие модели (от {min_cand}% \
+                                     на всех нет) — если нужно следить только за одной моделью, \
+                                     выберите Gemini или Claude в Настройках"
+                                ),
+                                Lang::En => format!(
+                                    "{families} quota on {from_email} ≤ {threshold}%, but other \
+                                     accounts also have depleted models (none has ≥ {min_cand}% \
+                                     across all models) — select Gemini or Claude in Settings to \
+                                     watch a single family"
+                                ),
+                            }
                         } else {
-                            format!(
-                                "Лимит {families} у {from_email} исчерпан, но среди отмеченных \
-                                 для автосмены нет аккаунта с запасом от {MIN_CANDIDATE_PCT}% — \
-                                 {} не переключён",
-                                target.label()
-                            )
+                            match lang {
+                                Lang::Ru => format!(
+                                    "Лимит {families} у {from_email} ≤ {threshold}%, но среди отмеченных \
+                                     для автосмены нет аккаунта с запасом от {min_cand}% — \
+                                     {} не переключён",
+                                    target.label()
+                                ),
+                                Lang::En => format!(
+                                    "{families} quota on {from_email} ≤ {threshold}%, but no \
+                                     eligible account has ≥ {min_cand}% remaining — {} unchanged",
+                                    target.label()
+                                ),
+                            }
                         };
                         self.show_toast(msg, true);
                     }
@@ -1383,7 +1456,15 @@ impl AntManagerApp {
             .map(|t| (t.id, t.path.clone(), t.extra_binary_path.clone()))
             .collect();
         if work.is_empty() {
-            self.show_toast("Нет непатченных целей для обработки.", false);
+            let lang = self.lang();
+            self.show_toast(
+                tr(
+                    lang,
+                    "Нет непатченных целей для обработки.",
+                    "No unpatched targets to process.",
+                ),
+                false,
+            );
             return;
         }
         self.patch_busy = true;
@@ -1466,7 +1547,14 @@ impl AntManagerApp {
                     self.oauth_cancel_flag = None;
                     match result {
                         Ok(acc) => {
-                            self.show_toast(format!("Аккаунт {} добавлен", acc.email), false);
+                            let lang = self.lang();
+                            self.show_toast(
+                                match lang {
+                                    Lang::Ru => format!("Аккаунт {} добавлен", acc.email),
+                                    Lang::En => format!("Account {} added", acc.email),
+                                },
+                                false,
+                            );
                             self.spawn_load_accounts(ctx);
                         }
                         Err(err) => self.show_toast(err, true),
@@ -1505,10 +1593,20 @@ impl AntManagerApp {
                                     if pct <= 1 {
                                         self.exhausted_tracker.insert(key);
                                     } else if pct >= 95 && self.exhausted_tracker.remove(&key) {
-                                        recovered_notices.push(format!(
-                                            "Квота «{}» у {} восстановилась ({pct}%)",
-                                            grp.title, email
-                                        ));
+                                        let lang = self.lang();
+                                        let g_title = match (lang, grp.title.as_str()) {
+                                            (Lang::En, "Gemini модели") => "Gemini Models",
+                                            (Lang::En, "Claude и GPT") => "Claude & GPT",
+                                            _ => grp.title.as_str(),
+                                        };
+                                        recovered_notices.push(match lang {
+                                            Lang::Ru => format!(
+                                                "Квота «{g_title}» у {email} восстановилась ({pct}%)"
+                                            ),
+                                            Lang::En => format!(
+                                                "Quota «{g_title}» on {email} recovered ({pct}%)"
+                                            ),
+                                        });
                                     }
                                 }
                             }
@@ -1544,8 +1642,13 @@ impl AntManagerApp {
                             self.spawn_patch_all(ctx);
                         } else if !self.patch_watch_notified {
                             self.patch_watch_notified = true;
+                            let lang = self.lang();
                             self.show_toast(
-                                "Найден непатченный компонент Antigravity — откройте вкладку «Патчер»",
+                                tr(
+                                    lang,
+                                    "Найден непатченный компонент Antigravity — откройте вкладку «Патчер»",
+                                    "Unpatched Antigravity component detected — open Patcher tab",
+                                ),
                                 true,
                             );
                         }
@@ -1570,11 +1673,25 @@ impl AntManagerApp {
                             self.patch_logs.push(format!("   • {d}"));
                         }
                     }
+                    let lang = self.lang();
                     if err_count == 0 {
-                        self.show_toast(format!("Операция выполнена ({ok_count})"), false);
+                        self.show_toast(
+                            match lang {
+                                Lang::Ru => format!("Операция выполнена ({ok_count})"),
+                                Lang::En => format!("Operation completed ({ok_count})"),
+                            },
+                            false,
+                        );
                     } else {
                         self.show_toast(
-                            format!("Завершено с ошибками: {err_count}, успешно: {ok_count}"),
+                            match lang {
+                                Lang::Ru => format!(
+                                    "Завершено с ошибками: {err_count}, успешно: {ok_count}"
+                                ),
+                                Lang::En => format!(
+                                    "Finished with errors: {err_count}, succeeded: {ok_count}"
+                                ),
+                            },
                             true,
                         );
                     }

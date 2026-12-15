@@ -272,6 +272,7 @@ mod imp {
     const WAIT_OBJECT_0: u32 = 0;
     const INFINITE: u32 = 0xFFFF_FFFF;
 
+    const WM_PAINT: u32 = 0x000F;
     const WM_APP_TRAY: u32 = 0x8000 + 1;
     const WM_APP_REFRESH: u32 = 0x8000 + 2;
     const WM_APP_NOTIFY: u32 = 0x8000 + 3;
@@ -330,8 +331,25 @@ mod imp {
         if let Some(tx) = SENDER.get() {
             let _ = tx.send(cmd);
         }
-        if let Some(ctx) = CTX.get() {
+        if app_window_hidden() {
+            wake_if_hidden();
+        } else if let Some(ctx) = CTX.get() {
             ctx.request_repaint();
+        }
+    }
+
+    /// Принудительно будит цикл `eframe::App::update()`, когда окно спрятано
+    /// в трей (`SW_HIDE`) или свёрнуто. Обычный `ctx.request_repaint()` вызывает
+    /// `RedrawWindow(..., RDW_INTERNALPAINT)`, для которого Windows не генерирует
+    /// `WM_PAINT` невидимым окнам; прямой `PostMessageW(hwnd, WM_PAINT, 0, 0)`
+    /// доставляет сообщение в WndProc winit и запускает `RedrawRequested` → `update()`.
+    pub fn wake_if_hidden() {
+        if let Some(&h) = APP_HWND.get() {
+            if h != 0 && app_window_hidden() {
+                unsafe {
+                    PostMessageW(h, WM_PAINT, 0, 0);
+                }
+            }
         }
     }
 
@@ -352,8 +370,9 @@ mod imp {
         }
     }
 
-    /// Спрятать окно «за спиной» winit: он продолжает считать окно видимым и
-    /// будит `update()` по таймеру, поэтому приложение работает и в трее.
+    /// Спрятать окно «за спиной» winit. Пока окно скрыто (`SW_HIDE`), Windows не
+    /// шлёт `WM_PAINT` по `RedrawWindow`, поэтому цикл `update()` будится через
+    /// `wake_if_hidden()` (`PostMessageW(..., WM_PAINT, 0, 0)`).
     pub fn hide_window(hwnd: Hwnd) {
         if hwnd != 0 {
             unsafe {
@@ -668,7 +687,11 @@ mod imp {
         let ctx_beat = ctx.clone();
         std::thread::spawn(move || loop {
             std::thread::sleep(Duration::from_secs(3));
-            ctx_beat.request_repaint();
+            if app_window_hidden() {
+                wake_if_hidden();
+            } else {
+                ctx_beat.request_repaint();
+            }
         });
 
         rx
@@ -701,7 +724,8 @@ mod imp {
 
 #[cfg(windows)]
 pub use imp::{
-    acquire_single_instance, hide_window, init, is_window_visible, notify, update, Instance,
+    acquire_single_instance, hide_window, init, is_window_visible, notify, update,
+    wake_if_hidden, Instance,
 };
 
 // ─────────────────────── не-Windows (заглушки) ───────────────────────
@@ -723,6 +747,9 @@ pub fn init(_ctx: &egui::Context, _hwnd: isize, _instance: &Instance) -> Receive
 
 #[cfg(not(windows))]
 pub fn hide_window(_hwnd: isize) {}
+
+#[cfg(not(windows))]
+pub fn wake_if_hidden() {}
 
 #[cfg(not(windows))]
 pub fn is_window_visible(_hwnd: isize) -> bool {

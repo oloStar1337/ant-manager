@@ -7,6 +7,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "tools\embed-icon.ps1" || (p
 if /i "%~1"=="release" (
     if not exist "release" mkdir "release"
     copy /y "target\release\AntManager.exe" "release\AntManager.exe" >nul || (pause & exit /b 1)
-    powershell -NoProfile -ExecutionPolicy Bypass -Command "Compress-Archive -Path 'target\release\AntManager.exe','README.md','README.ru.md','LICENSE' -DestinationPath 'release\AntManager-v0.6.0-win32-x64.zip' -Force" || (pause & exit /b 1)
-    echo Готово: release\AntManager.exe и release\AntManager-v0.6.0-win32-x64.zip
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "Compress-Archive -Path 'target\release\AntManager.exe','README.md','README.ru.md','LICENSE' -DestinationPath 'release\AntManager-v0.6.1-win32-x64.zip' -Force" || (pause & exit /b 1)
+    echo Готово: release\AntManager.exe и release\AntManager-v0.6.1-win32-x64.zip
 )

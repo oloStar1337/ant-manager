@@ -1,7 +1,7 @@
 # Ant Manager
 
 **Language:** English | [Русский](README.ru.md)  
-**Author:** oloStar1337 • **Version:** 0.6.0 • **Platform:** Windows x64 • **License:** [MIT](LICENSE)
+**Author:** oloStar1337 • **Version:** 0.6.1 • **Platform:** Windows x64 • **License:** [MIT](LICENSE)
 
 Open-source native Windows desktop manager for **Antigravity**: multi-account switching, real-time Gemini & Claude/GPT quota tracking, automatic account switching, isolated per-account proxies with a local auth relay, and a built-in patcher & watchdog. Built in Rust (`egui` + GLSL Liquid Glass UI) as a single ~8.3 MB binary with zero Electron or runtime dependencies.
 
@@ -9,7 +9,7 @@ Open-source native Windows desktop manager for **Antigravity**: multi-account sw
 
 Grab the prebuilt Windows executable from [**Releases**](https://github.com/oloStar1337/ant-manager/releases/latest):
 - **`AntManager.exe`** — standalone binary, just download and double-click to run.
-- **`AntManager-v0.6.0-win32-x64.zip`** — portable archive (`AntManager.exe`, `README`, `LICENSE`).
+- **`AntManager-v0.6.1-win32-x64.zip`** — portable archive (`AntManager.exe`, `README`, `LICENSE`).
 
 Or run locally with `start.bat` / `target\release\AntManager.exe`.
 
@@ -76,7 +76,7 @@ Quick build:
 ```bat
 build.bat
 ```
-Build portable release archive (`release\AntManager-v0.6.0-win32-x64.zip`):
+Build portable release archive (`release\AntManager-v0.6.1-win32-x64.zip`):
 ```bat
 build.bat release
 ```

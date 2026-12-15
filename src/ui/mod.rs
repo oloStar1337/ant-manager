@@ -71,6 +71,11 @@ pub(super) struct AutoSwitchLogEntry {
     pub families: String,
 }
 
+fn wake_ui(ctx: &egui::Context) {
+    ctx.request_repaint();
+    crate::tray::wake_if_hidden();
+}
+
 fn auto_switch_history_path() -> PathBuf {
     agent_data_dir().join("auto_switch_history.json")
 }
@@ -921,7 +926,7 @@ impl AntManagerApp {
                 active,
                 running,
             });
-            ctx.request_repaint();
+            wake_ui(&ctx);
         });
     }
 
@@ -1003,7 +1008,7 @@ impl AntManagerApp {
             let active = detect_active_accounts(&accounts);
             let running = detect_running_apps();
             let _ = tx.send(BgEvent::StatusSnapshot { active, running });
-            ctx.request_repaint();
+            wake_ui(&ctx);
         });
     }
 
@@ -1113,7 +1118,7 @@ impl AntManagerApp {
                 },
             };
             let _ = tx.send(ev);
-            ctx.request_repaint();
+            wake_ui(&ctx);
         });
     }
 
@@ -1135,7 +1140,7 @@ impl AntManagerApp {
                 },
             };
             let _ = tx.send(ev);
-            ctx.request_repaint();
+            wake_ui(&ctx);
         });
     }
 
@@ -1147,7 +1152,7 @@ impl AntManagerApp {
         std::thread::spawn(move || {
             let result = test_proxy_connectivity(&raw_proxy);
             let _ = tx.send(BgEvent::ProxyChecked { account_id, result });
-            ctx.request_repaint();
+            wake_ui(&ctx);
         });
     }
 
@@ -1182,7 +1187,7 @@ impl AntManagerApp {
                 account_id: id,
                 result,
             });
-            ctx.request_repaint();
+            wake_ui(&ctx);
         });
     }
 
@@ -1419,7 +1424,7 @@ impl AntManagerApp {
         std::thread::spawn(move || {
             let scan = scan_targets(&overrides);
             let _ = tx.send(BgEvent::PatchScanFinished(scan));
-            ctx.request_repaint();
+            wake_ui(&ctx);
         });
     }
 
@@ -1763,6 +1768,12 @@ impl eframe::App for AntManagerApp {
             if toast.created_at.elapsed() >= Duration::from_secs(5) {
                 self.toast = None;
             }
+        }
+
+        // Пока окно спрятано в трее, фоновая логика (квоты, автосмена, трей, сторож)
+        // уже выполнена выше — пропуск рендера UI/шейдеров держит нагрузку на GPU в нуле.
+        if !crate::tray::is_window_visible(self.hwnd) {
+            return;
         }
 
         // Плавная смена темы: палитра смешивается по положению капли слайдера.

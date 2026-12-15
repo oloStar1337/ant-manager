@@ -430,10 +430,10 @@ impl AntManagerApp {
         let is_busy = self.busy_account_id.as_deref() == Some(&acc.id);
         let active_app = self.active_map.app_account_id.as_deref() == Some(&acc.id);
         let active_ide = self.active_map.ide_account_id.as_deref() == Some(&acc.id);
-        let active_agy = self.active_map.agy_account_id.as_deref() == Some(&acc.id);
-        let is_any_active = active_app || active_ide || active_agy;
+        let is_highlighted =
+            is_account_card_highlighted(&acc.id, &self.active_map, &self.running_apps);
 
-        let _card_rect = show_glass_card(ui, ctx, pal, is_any_active, |ui| {
+        let _card_rect = show_glass_card(ui, ctx, pal, is_highlighted, |ui| {
             let inner_w = (card_width - 36.0).max(320.0);
             ui.set_width(inner_w);
 
@@ -1263,5 +1263,80 @@ impl AntManagerApp {
                 }
             });
         }
+    }
+}
+
+/// Определяет, нужно ли подсвечивать карточку аккаунта синей рамкой.
+/// Если хотя бы один клиент запущен, подсвечиваем только аккаунты реально запущенных
+/// клиентов — иначе старый токен неактивного IDE/CLI на диске подсвечивал бы вторую карточку.
+/// Если ничего не запущено, подсвечиваем основной клиент (`App`, затем `IDE`, затем `CLI`).
+fn is_account_card_highlighted(
+    acc_id: &str,
+    active: &ActiveAccountMap,
+    running: &RunningAppsStatus,
+) -> bool {
+    let active_app = active.app_account_id.as_deref() == Some(acc_id);
+    let active_ide = active.ide_account_id.as_deref() == Some(acc_id);
+    let active_agy = active.agy_account_id.as_deref() == Some(acc_id);
+
+    let any_running = running.classic_running || running.ide_running || running.agy_running;
+    if any_running {
+        (running.classic_running && active_app)
+            || (running.ide_running && active_ide)
+            || (running.agy_running && active_agy)
+    } else {
+        active_app
+            || (active.app_account_id.is_none() && active_ide)
+            || (active.app_account_id.is_none()
+                && active.ide_account_id.is_none()
+                && active_agy)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn running_classic_ignores_stale_idle_ide_and_cli_tokens() {
+        let active = ActiveAccountMap {
+            app_account_id: Some("A".to_string()),
+            ide_account_id: Some("B".to_string()),
+            agy_account_id: Some("B".to_string()),
+        };
+        let running = RunningAppsStatus {
+            classic_running: true,
+            ..Default::default()
+        };
+        assert!(is_account_card_highlighted("A", &active, &running));
+        assert!(!is_account_card_highlighted("B", &active, &running));
+    }
+
+    #[test]
+    fn idle_clients_highlight_only_primary_account() {
+        let active = ActiveAccountMap {
+            app_account_id: Some("A".to_string()),
+            ide_account_id: Some("B".to_string()),
+            agy_account_id: Some("B".to_string()),
+        };
+        let running = RunningAppsStatus::default();
+        assert!(is_account_card_highlighted("A", &active, &running));
+        assert!(!is_account_card_highlighted("B", &active, &running));
+    }
+
+    #[test]
+    fn multiple_running_clients_highlight_their_respective_accounts() {
+        let active = ActiveAccountMap {
+            app_account_id: Some("A".to_string()),
+            ide_account_id: Some("B".to_string()),
+            agy_account_id: None,
+        };
+        let running = RunningAppsStatus {
+            classic_running: true,
+            ide_running: true,
+            ..Default::default()
+        };
+        assert!(is_account_card_highlighted("A", &active, &running));
+        assert!(is_account_card_highlighted("B", &active, &running));
     }
 }

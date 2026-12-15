@@ -1,7 +1,7 @@
 # Ant Manager
 
 **Язык:** Русский | [English](README.md)  
-**Автор:** oloStar1337 • **Версия:** 0.6.0 • **Лицензия:** [MIT](LICENSE)
+**Автор:** oloStar1337 • **Версия:** 0.6.1 • **Лицензия:** [MIT](LICENSE)
 
 Открытый (Open Source) десктоп-менеджер Antigravity для Windows: аккаунты, квоты, автосмена, прокси с локальным релеем и встроенный патчер. Одно нативное приложение на Rust (`egui`) с интерфейсом в стиле «жидкое стекло», ~8,3 МБ, без Electron и внешних зависимостей.
 
@@ -9,7 +9,7 @@
 
 Скачайте готовую сборку со страницы [**Releases**](https://github.com/oloStar1337/ant-manager/releases/latest):
 - **`AntManager.exe`** — один портативный файл, достаточно скачать и запустить двойным кликом.
-- **`AntManager-v0.6.0-win32-x64.zip`** — портативный архив (`AntManager.exe`, `README`, `LICENSE`).
+- **`AntManager-v0.6.1-win32-x64.zip`** — портативный архив (`AntManager.exe`, `README`, `LICENSE`).
 
 Также можно запустить локально через `start.bat` или `target\release\AntManager.exe`.
 
@@ -77,7 +77,7 @@
 ```bat
 build.bat
 ```
-Сборка релизного архива (`release\AntManager-v0.6.0-win32-x64.zip`):
+Сборка релизного архива (`release\AntManager-v0.6.1-win32-x64.zip`):
 ```bat
 build.bat release
 ```

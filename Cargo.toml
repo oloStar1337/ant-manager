@@ -1,6 +1,6 @@
 [package]
 name = "ant-manager"
-version = "0.6.0"
+version = "0.6.1"
 authors = ["oloStar1337"]
 edition = "2021"
 license = "MIT"
